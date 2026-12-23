@@ -2,8 +2,8 @@
 
 # 🏪 GestStock — ERP & Point de Vente
 
-**Solution de gestion tout‑en‑un pour PME & commerces, pensée pour le Bénin et la zone OHADA.**
-Stock · Facturation · Caisse (POS) · Comptabilité SYSCOHADA · Fiscalisation e‑MCeF (DGI) · Tontine/Épargne · RH
+**Solution de gestion tout‑en‑un pour PME & commerces, pensée pour le Bénin et l'Afrique de l'Ouest.**
+Stock · Facturation · Caisse (POS) · Rapports & TVA · Fiscalisation e‑MCeF (DGI) · Tontine/Épargne · RH
 
 <br>
 
@@ -13,7 +13,6 @@ Stock · Facturation · Caisse (POS) · Comptabilité SYSCOHADA · Fiscalisation
 ![Alpine.js](https://img.shields.io/badge/Alpine.js-3-8BC0D0?logo=alpinedotjs&logoColor=white)
 ![Tailwind](https://img.shields.io/badge/Tailwind-3-06B6D4?logo=tailwindcss&logoColor=white)
 ![e-MCeF](https://img.shields.io/badge/e--MCeF-DGI%20B%C3%A9nin-009639)
-![OHADA](https://img.shields.io/badge/Comptabilit%C3%A9-SYSCOHADA-1D4ED8)
 ![Multi-tenant](https://img.shields.io/badge/Multi--entreprise-oui-6D28D9)
 
 </div>
@@ -28,7 +27,7 @@ Stock · Facturation · Caisse (POS) · Comptabilité SYSCOHADA · Fiscalisation
 - [Installation (développement)](#-installation-développement)
 - [Déploiement (production)](#-déploiement-production)
 - [Rôles & permissions](#-rôles--permissions)
-- [Spécificités Bénin / OHADA](#-spécificités-bénin--ohada)
+- [Spécificités Bénin](#-spécificités-bénin)
 - [Conventions importantes](#-conventions-importantes)
 - [Licence](#-licence)
 
@@ -37,12 +36,12 @@ Stock · Facturation · Caisse (POS) · Comptabilité SYSCOHADA · Fiscalisation
 ## 🎯 Présentation
 
 **GestStock** est un ERP web **multi‑entreprise** (multi‑tenant) qui couvre l'ensemble du cycle
-commercial et comptable d'une PME : des achats au point de vente, de la caisse à la
+commercial et administratif d'une PME : des achats au point de vente, de la caisse à la
 déclaration fiscale, en passant par la gestion des stocks multi‑entrepôts, les ressources
 humaines et une caisse d'épargne/tontine intégrée.
 
 Il est conçu pour le contexte **béninois** : fiscalisation des factures via **e‑MCeF (DGI)**,
-comptabilité au plan **SYSCOHADA**, montants en **FCFA (XOF)**, et heures affichées en
+rapports d'activité et de TVA, montants en **FCFA (XOF)**, et heures affichées en
 **Africa/Porto‑Novo**.
 
 ---
@@ -69,11 +68,13 @@ comptabilité au plan **SYSCOHADA**, montants en **FCFA (XOF)**, et heures affic
 - **Multi‑entrepôts**, **transferts** inter‑entrepôts, **inventaires**, alertes de stock bas
 - Import de produits (Excel/CSV)
 
-### 💰 Comptabilité (SYSCOHADA)
-- Plan comptable OHADA, **écritures**, **règles** d'imputation automatiques
-- **Journaux** (ventes/achats), **balance générale**, **grand‑livre**, audit du journal
-- Export **FEC** et rapports comptables PDF
-- Suivi **TVA**, **banque** (comptes & transactions)
+### 💰 Rapports & TVA
+- **Synthèse d'activité** PDF : ventes nettes des avoirs, achats, dépenses, évolution mensuelle
+- **Journaux** des ventes et des achats, rapport de **rentabilité** par produit
+- Suivi **TVA** collectée / déductible par taux (indicatif, à valider par un expert‑comptable)
+
+> L'application ne tient pas de comptabilité générale : elle ne produit ni écritures, ni bilan,
+> ni compte de résultat réglementaires.
 
 ### 🏛️ Fiscalisation e‑MCeF (DGI Bénin)
 - Certification des factures via l'API **e‑MCeF**, récupération **NIM / code MECeF / QR**
@@ -182,12 +183,11 @@ Permissions notables : `pos.sell`, `pos.collect`, `pos.session`, `tontine.manage
 
 ---
 
-## 🇧🇯 Spécificités Bénin / OHADA
+## 🇧🇯 Spécificités Bénin
 
 - **Monnaie** : FCFA (XOF), montants **entiers** (sans décimales).
 - **Fuseau horaire** : stockage en **UTC**, affichage en **Africa/Porto‑Novo** (UTC+1).
 - **Fiscalité** : certification des factures **e‑MCeF (DGI)**, IFU, AIB, TVA.
-- **Comptabilité** : plan **SYSCOHADA**, export **FEC**.
 
 ---
 
