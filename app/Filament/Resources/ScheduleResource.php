@@ -179,10 +179,12 @@ class ScheduleResource extends Resource
 
                 Tables\Columns\TextColumn::make('start_time')
                     ->label('Début')
+                    ->timezone(config('app.timezone')) // heure locale saisie, à ne pas décaler
                     ->time('H:i'),
 
                 Tables\Columns\TextColumn::make('end_time')
                     ->label('Fin')
+                    ->timezone(config('app.timezone')) // heure locale saisie, à ne pas décaler
                     ->time('H:i'),
 
                 Tables\Columns\TextColumn::make('hours')

@@ -19,17 +19,19 @@
     <div class="grid grid-cols-2 gap-4">
         <div>
             <p class="text-sm text-gray-500 dark:text-gray-400">Ouverture</p>
-            <p class="font-medium">{{ $session->opened_at->format('d/m/Y à H:i') }}</p>
+            <p class="font-medium">@dt($session->opened_at)</p>
         </div>
         <div>
             <p class="text-sm text-gray-500 dark:text-gray-400">Fermeture</p>
             <p class="font-medium">
-                {{ $session->closed_at ? $session->closed_at->format('d/m/Y à H:i') : '-' }}
+                {{ $session->closed_at ? \App\Support\DateHelper::fmt($session->closed_at) : '-' }}
             </p>
         </div>
     </div>
 
     <hr class="border-gray-200 dark:border-gray-700">
+
+    @php $amountsHidden = $session->amountsHiddenFrom(auth()->user()); @endphp
 
     <div class="space-y-2">
         <div class="flex justify-between">
@@ -40,12 +42,19 @@
             <span class="text-gray-600 dark:text-gray-400">Nombre de tickets</span>
             <span class="font-medium">{{ $session->sales_count ?? 0 }}</span>
         </div>
+        @if(! $amountsHidden)
         <div class="flex justify-between">
             <span class="text-gray-600 dark:text-gray-400">Total des ventes</span>
             <span class="font-medium text-success-600">{{ number_format($session->total_sales ?? 0, 0, ',', ' ') }} FCFA</span>
         </div>
+        @endif
     </div>
 
+    @if($amountsHidden)
+    <p class="text-sm text-gray-500 dark:text-gray-400">
+        Clôture aveugle : les montants s'affichent après le comptage de la caisse.
+    </p>
+    @else
     <hr class="border-gray-200 dark:border-gray-700">
 
     <p class="text-sm font-medium text-gray-700 dark:text-gray-300">Ventilation par mode de paiement</p>
@@ -75,6 +84,7 @@
         </div>
         @endif
     </div>
+    @endif
 
     @if($session->closed_at)
     <hr class="border-gray-200 dark:border-gray-700">
@@ -100,7 +110,7 @@
     </div>
     @endif
 
-    @if(isset($collections) && $collections->isNotEmpty())
+    @if(! $amountsHidden && isset($collections) && $collections->isNotEmpty())
     <hr class="border-gray-200 dark:border-gray-700">
 
     <p class="text-sm font-medium text-gray-700 dark:text-gray-300">Encaissements factures ({{ $collections->unique('payable_id')->count() }})</p>

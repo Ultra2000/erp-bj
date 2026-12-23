@@ -23,26 +23,26 @@
                             <div class="text-3xl font-bold text-gray-800" x-text="stats.sales_count"></div>
                             <div class="text-sm text-gray-500">🧾 Tickets</div>
                         </div>
-                        <div class="bg-indigo-50 rounded-xl p-4 text-center">
+                        <div x-show="!stats.amounts_hidden" class="bg-indigo-50 rounded-xl p-4 text-center">
                             <div class="text-3xl font-bold text-indigo-600" x-text="formatPrice(stats.total_sales)"></div>
                             <div class="text-sm text-gray-500">💰 Total Ventes</div>
                         </div>
-                        <div class="bg-emerald-50 rounded-xl p-4 text-center">
+                        <div x-show="!stats.amounts_hidden" class="bg-emerald-50 rounded-xl p-4 text-center">
                             <div class="text-3xl font-bold text-emerald-600" x-text="formatPrice(stats.total_cash)"></div>
                             <div class="text-sm text-gray-500">💵 Espèces</div>
                         </div>
-                        <div class="bg-blue-50 rounded-xl p-4 text-center">
+                        <div x-show="!stats.amounts_hidden" class="bg-blue-50 rounded-xl p-4 text-center">
                             <div class="text-3xl font-bold text-blue-600" x-text="formatPrice(stats.total_card)"></div>
                             <div class="text-sm text-gray-500">💳 Carte</div>
                         </div>
-                        <div class="bg-purple-50 rounded-xl p-4 text-center">
+                        <div x-show="!stats.amounts_hidden" class="bg-purple-50 rounded-xl p-4 text-center">
                             <div class="text-3xl font-bold text-purple-600" x-text="formatPrice(stats.total_mobile)"></div>
                             <div class="text-sm text-gray-500">📱 Mobile</div>
                         </div>
                     </div>
 
                     {{-- Résumé financier --}}
-                    <div class="bg-gray-50 rounded-xl p-6 mb-6">
+                    <div x-show="!stats.amounts_hidden" class="bg-gray-50 rounded-xl p-6 mb-6">
                         <h3 class="font-bold text-lg mb-4">Résumé financier</h3>
                         <div class="space-y-3">
                             <div class="flex justify-between">

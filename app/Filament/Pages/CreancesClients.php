@@ -412,7 +412,7 @@ class CreancesClients extends Page implements HasTable
                 $remaining = max(0, $net - (float) $sale->amount_paid);
                 return [
                     'invoice_number' => $sale->invoice_number,
-                    'date' => $sale->created_at->format('d/m/Y'),
+                    'date' => \App\Support\DateHelper::fmt($sale->created_at, 'd/m/Y'),
                     'days' => (int) $sale->created_at->startOfDay()->diffInDays(now()->startOfDay()),
                     'total' => $net,
                     'paid' => (float) $sale->amount_paid,

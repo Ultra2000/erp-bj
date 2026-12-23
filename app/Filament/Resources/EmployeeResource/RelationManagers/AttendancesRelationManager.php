@@ -26,18 +26,22 @@ class AttendancesRelationManager extends RelationManager
                 Forms\Components\Grid::make(2)
                     ->schema([
                         Forms\Components\TimePicker::make('clock_in')
+                            ->timezone(config('app.display_timezone', 'Africa/Porto-Novo'))
                             ->label('Entrée')
                             ->seconds(false),
                         Forms\Components\TimePicker::make('clock_out')
+                            ->timezone(config('app.display_timezone', 'Africa/Porto-Novo'))
                             ->label('Sortie')
                             ->seconds(false),
                     ]),
                 Forms\Components\Grid::make(2)
                     ->schema([
                         Forms\Components\TimePicker::make('break_start')
+                            ->timezone(config('app.display_timezone', 'Africa/Porto-Novo'))
                             ->label('Début pause')
                             ->seconds(false),
                         Forms\Components\TimePicker::make('break_end')
+                            ->timezone(config('app.display_timezone', 'Africa/Porto-Novo'))
                             ->label('Fin pause')
                             ->seconds(false),
                     ]),

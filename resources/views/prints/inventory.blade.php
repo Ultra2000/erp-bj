@@ -335,7 +335,7 @@
 
     @if($inventory->status === 'validated')
         <div style="margin-top: 20px; padding: 10px; background: #dcfce7; border-radius: 5px; text-align: center;">
-            ✅ Inventaire validé le {{ $inventory->validated_at?->format('d/m/Y') }} par {{ $inventory->validatedByUser?->name ?? 'N/A' }}
+            ✅ Inventaire validé le @dt($inventory->validated_at, 'd/m/Y') par {{ $inventory->validatedByUser?->name ?? 'N/A' }}
         </div>
     @endif
 

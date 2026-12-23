@@ -63,6 +63,16 @@ class CashSession extends Model
     }
 
     /**
+     * Clôture aveugle : tant que la caisse n'est pas comptée, les montants
+     * encaissés sont masqués à qui n'a pas le droit « Voir les rapports caisse ».
+     */
+    public function amountsHiddenFrom(?User $user): bool
+    {
+        return $this->closed_at === null
+            && ! ($user?->hasPermission('pos.reports', $this->company) ?? false);
+    }
+
+    /**
      * Vérifie si la session est ouverte
      */
     public function isOpen(): bool

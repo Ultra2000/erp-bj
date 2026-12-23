@@ -49,10 +49,11 @@ class ProcessAttendance extends Command
 
             foreach ($openAttendances as $attendance) {
                 // Auto clock out at end of day (configurable)
-                $endOfDay = $date->copy()->setTime(18, 0, 0);
+                // 18:00 heure locale ; les pointages sont stockés en UTC
+                $endOfDay = $date->copy()->shiftTimezone(config('app.display_timezone', 'Africa/Porto-Novo'))->setTime(18, 0, 0);
                 
                 $attendance->update([
-                    'clock_out' => $endOfDay,
+                    'clock_out' => $endOfDay->copy()->utc()->format('H:i:s'),
                     'notes' => ($attendance->notes ? $attendance->notes . "\n" : '') . 
                               "Auto clock-out à {$endOfDay->format('H:i')} (fin de journée)",
                 ]);

@@ -94,7 +94,7 @@ class AttendanceService
                 'success' => true,
                 'message' => 'Pointage enregistré avec succès !',
                 'attendance' => $attendance,
-                'time' => now()->format('H:i'),
+                'time' => \App\Support\DateHelper::fmt(now(), 'H:i'),
                 'location' => $warehouse->name,
             ];
 
@@ -186,7 +186,7 @@ class AttendanceService
                 'success' => true,
                 'message' => 'Pointage de sortie enregistré avec succès !',
                 'attendance' => $attendance->fresh(),
-                'time' => now()->format('H:i'),
+                'time' => \App\Support\DateHelper::fmt(now(), 'H:i'),
                 'location' => $warehouse->name,
                 'hours_worked' => $attendance->hours_worked,
             ];
@@ -311,7 +311,7 @@ class AttendanceService
                 'can_clock_in' => false,
                 'can_clock_out' => true,
                 'attendance' => $attendance,
-                'clock_in_time' => $attendance->clock_in?->format('H:i'),
+                'clock_in_time' => \App\Support\DateHelper::fmt($attendance->clock_in, 'H:i'),
             ];
         }
 
@@ -321,8 +321,8 @@ class AttendanceService
                 'can_clock_in' => false,
                 'can_clock_out' => false,
                 'attendance' => $attendance,
-                'clock_in_time' => $attendance->clock_in?->format('H:i'),
-                'clock_out_time' => $attendance->clock_out?->format('H:i'),
+                'clock_in_time' => \App\Support\DateHelper::fmt($attendance->clock_in, 'H:i'),
+                'clock_out_time' => \App\Support\DateHelper::fmt($attendance->clock_out, 'H:i'),
                 'hours_worked' => $attendance->hours_worked,
             ];
         }

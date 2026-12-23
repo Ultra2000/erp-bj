@@ -89,7 +89,7 @@
             @endif
 
             <p class="text-center text-gray-500 text-sm mt-6">
-                Cette invitation expire le {{ $invitation->expires_at->format('d/m/Y à H:i') }}
+                Cette invitation expire le @dt($invitation->expires_at)
             </p>
         </div>
     </div>

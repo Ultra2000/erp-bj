@@ -114,17 +114,21 @@ class CashSessionPage extends Page implements HasForms
         $this->currentSession->recalculate();
         $this->currentSession->refresh();
 
+        // Clôture aveugle : montants masqués tant que la caisse n'est pas comptée
+        $hidden = $this->currentSession->amountsHiddenFrom(auth()->user());
+
         return [
+            'amounts_hidden' => $hidden,
             'sales_count' => $this->currentSession->sales_count,
-            'total_sales' => $this->currentSession->total_sales,
-            'total_cash' => $this->currentSession->total_cash,
-            'total_card' => $this->currentSession->total_card,
-            'total_mobile' => $this->currentSession->total_mobile,
-            'total_other' => $this->currentSession->total_other,
-            'total' => $this->currentSession->total,
+            'total_sales' => $hidden ? null : $this->currentSession->total_sales,
+            'total_cash' => $hidden ? null : $this->currentSession->total_cash,
+            'total_card' => $hidden ? null : $this->currentSession->total_card,
+            'total_mobile' => $hidden ? null : $this->currentSession->total_mobile,
+            'total_other' => $hidden ? null : $this->currentSession->total_other,
+            'total' => $hidden ? null : $this->currentSession->total,
             'opening_amount' => $this->currentSession->opening_amount,
-            'expected_amount' => $this->currentSession->expected_amount,
-            'opened_at' => $this->currentSession->opened_at->format('d/m/Y H:i'),
+            'expected_amount' => $hidden ? null : $this->currentSession->expected_amount,
+            'opened_at' => \App\Support\DateHelper::fmt($this->currentSession->opened_at, 'd/m/Y H:i'),
         ];
     }
 

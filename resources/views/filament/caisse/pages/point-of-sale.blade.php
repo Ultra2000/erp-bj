@@ -134,7 +134,7 @@
                         <span x-text="cart.length + ' article(s)'"></span>
                         <div class="flex items-center gap-3">
                             <span x-text="sessionStats.sales_count + ' ventes'"></span>
-                            <span class="font-bold" x-text="formatPrice(sessionStats.total_sales)"></span>
+                            <span class="font-bold" x-show="sessionStats.total_sales !== null" x-text="formatPrice(sessionStats.total_sales)"></span>
                             <button 
                                 x-show="lastSaleDbId" 
                                 @click="printReceipt()" 

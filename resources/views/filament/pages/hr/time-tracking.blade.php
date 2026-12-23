@@ -11,7 +11,7 @@
                 <span x-text="time"></span>
             </div>
             <div class="text-lg text-gray-500 dark:text-gray-400 mt-2">
-                {{ \Carbon\Carbon::now()->translatedFormat('l d F Y') }}
+                {{ now(config('app.display_timezone', 'Africa/Porto-Novo'))->translatedFormat('l d F Y') }}
             </div>
         </div>
 

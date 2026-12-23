@@ -188,7 +188,7 @@
                                         </td>
                                         <td class="px-4 py-2 font-mono text-xs">{{ $sale->emcef_nim ?? '-' }}</td>
                                         <td class="px-4 py-2 font-mono text-xs">{{ $sale->emcef_code_mecef ?? '-' }}</td>
-                                        <td class="px-4 py-2">{{ $sale->emcef_certified_at?->format('d/m/Y H:i') ?? '-' }}</td>
+                                        <td class="px-4 py-2">{{ \App\Support\DateHelper::fmt($sale->emcef_certified_at, 'd/m/Y H:i') ?: '-' }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

@@ -34,7 +34,7 @@ class InvitationMail extends Mailable
                 'companyName' => $this->invitation->company->name,
                 'inviterName' => $this->invitation->inviter->name,
                 'roleName' => $this->invitation->role->name,
-                'expiresAt' => $this->invitation->expires_at->format('d/m/Y à H:i'),
+                'expiresAt' => \App\Support\DateHelper::fmt($this->invitation->expires_at),
             ],
         );
     }

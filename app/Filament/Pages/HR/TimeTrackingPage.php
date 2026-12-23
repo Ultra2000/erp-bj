@@ -87,16 +87,16 @@ class TimeTrackingPage extends Page
         foreach ($attendances as $att) {
             $this->todayAttendances[$att->employee_id] = [
                 'id' => $att->id,
-                'clock_in' => $att->clock_in?->format('H:i'),
-                'clock_out' => $att->clock_out?->format('H:i'),
-                'break_start' => $att->break_start?->format('H:i'),
-                'break_end' => $att->break_end?->format('H:i'),
+                'clock_in' => \App\Support\DateHelper::fmt($att->clock_in, 'H:i') ?: null,
+                'clock_out' => \App\Support\DateHelper::fmt($att->clock_out, 'H:i') ?: null,
+                'break_start' => \App\Support\DateHelper::fmt($att->break_start, 'H:i') ?: null,
+                'break_end' => \App\Support\DateHelper::fmt($att->break_end, 'H:i') ?: null,
                 'status' => $att->status,
                 'hours_worked' => $att->hours_worked,
             ];
         }
 
-        $this->currentTime = Carbon::now()->format('H:i:s');
+        $this->currentTime = \App\Support\DateHelper::fmt(now(), 'H:i:s');
     }
 
     public function clockIn(?int $employeeId = null): void
@@ -126,7 +126,7 @@ class TimeTrackingPage extends Page
             
             Notification::make()
                 ->title('Pointage entrée enregistré')
-                ->body("{$employee->full_name} a pointé à " . Carbon::now()->format('H:i'))
+                ->body("{$employee->full_name} a pointé à " . \App\Support\DateHelper::fmt(now(), 'H:i'))
                 ->success()
                 ->send();
 
@@ -167,7 +167,7 @@ class TimeTrackingPage extends Page
             
             Notification::make()
                 ->title('Pointage sortie enregistré')
-                ->body("{$employee->full_name} a pointé à " . Carbon::now()->format('H:i'))
+                ->body("{$employee->full_name} a pointé à " . \App\Support\DateHelper::fmt(now(), 'H:i'))
                 ->success()
                 ->send();
 
@@ -274,9 +274,11 @@ class TimeTrackingPage extends Page
                         ->default(now())
                         ->required(),
                     \Filament\Forms\Components\TimePicker::make('clock_in')
+                        ->timezone(config('app.display_timezone', 'Africa/Porto-Novo'))
                         ->label('Heure d\'entrée')
                         ->required(),
                     \Filament\Forms\Components\TimePicker::make('clock_out')
+                        ->timezone(config('app.display_timezone', 'Africa/Porto-Novo'))
                         ->label('Heure de sortie'),
                     Textarea::make('notes')
                         ->label('Notes'),

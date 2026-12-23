@@ -255,7 +255,7 @@ class SaleResource extends Resource
                                     ->content(fn (?Sale $record) => $record?->emcef_code_mecef ?? '-'),
                                 Forms\Components\Placeholder::make('emcef_certified_at_display')
                                     ->label('Certifiée le')
-                                    ->content(fn (?Sale $record) => $record?->emcef_certified_at?->format('d/m/Y à H:i') ?? '-'),
+                                    ->content(fn (?Sale $record) => \App\Support\DateHelper::fmt($record?->emcef_certified_at) ?: '-'),
                             ]),
                         Forms\Components\Placeholder::make('emcef_counters_display')
                             ->label('Compteurs')

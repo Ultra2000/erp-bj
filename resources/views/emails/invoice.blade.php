@@ -15,7 +15,7 @@
 
     <p>
         Montant total TTC: <strong>{{ number_format($model->total, 2, ',', ' ') }} FCFA</strong><br>
-        Date: {{ $model->created_at->format('d/m/Y H:i') }}<br>
+        Date: @dt($model->created_at, 'd/m/Y H:i')<br>
         Type: {{ $type === 'purchase' ? 'Achat' : 'Vente' }}
     </p>
 

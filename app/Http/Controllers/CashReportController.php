@@ -39,7 +39,11 @@ class CashReportController extends Controller
             return response()->json(['error' => 'Session not found'], 404);
         }
 
-        // Recalculer les totaux
+        // Clôture aveugle : pas de montants avant le comptage
+        if ($session->amountsHiddenFrom(auth()->user())) {
+            return response()->json(['error' => 'Rapport disponible après la clôture de la caisse'], 403);
+        }
+
         $session->recalculate();
 
         // Récupérer les ventes détaillées
@@ -180,6 +184,10 @@ class CashReportController extends Controller
             ->where('company_id', $companyId)
             ->firstOrFail();
 
+        if ($session->amountsHiddenFrom(auth()->user())) {
+            abort(403, 'Rapport disponible après la clôture de la caisse.');
+        }
+
         $session->recalculate();
 
         // Récupérer les ventes
@@ -250,6 +258,10 @@ class CashReportController extends Controller
             ->where('company_id', $companyId)
             ->firstOrFail();
 
+        if ($session->amountsHiddenFrom(auth()->user())) {
+            abort(403, 'Rapport disponible après la clôture de la caisse.');
+        }
+
         $session->recalculate();
 
         // Récupérer les ventes avec détails
@@ -265,7 +277,7 @@ class CashReportController extends Controller
         $collectionPayments->load(['payable.customer']);
 
         // Créer le CSV
-        $filename = 'rapport-caisse-' . $session->opened_at->format('Y-m-d') . '.csv';
+        $filename = 'rapport-caisse-' . \App\Support\DateHelper::fmt($session->opened_at, 'Y-m-d') . '.csv';
 
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -282,8 +294,8 @@ class CashReportController extends Controller
             fputcsv($file, ['RAPPORT DE CAISSE'], ';');
             fputcsv($file, [''], ';');
             fputcsv($file, ['Caissier', $session->user->name ?? 'N/A'], ';');
-            fputcsv($file, ['Ouverture', $session->opened_at->format('d/m/Y H:i')], ';');
-            fputcsv($file, ['Fermeture', $session->closed_at ? $session->closed_at->format('d/m/Y H:i') : 'En cours'], ';');
+            fputcsv($file, ['Ouverture', \App\Support\DateHelper::fmt($session->opened_at, 'd/m/Y H:i')], ';');
+            fputcsv($file, ['Fermeture', $session->closed_at ? \App\Support\DateHelper::fmt($session->closed_at, 'd/m/Y H:i') : 'En cours'], ';');
             fputcsv($file, [''], ';');
 
             // Résumé financier
@@ -308,7 +320,7 @@ class CashReportController extends Controller
             foreach ($sales as $sale) {
                 fputcsv($file, [
                     $sale->invoice_number,
-                    $sale->created_at->format('H:i'),
+                    \App\Support\DateHelper::fmt($sale->created_at, 'H:i'),
                     ucfirst($sale->payment_method),
                     $sale->items->sum('quantity'),
                     number_format($sale->total, 2, ',', ' ') . ' FCFA',
@@ -320,7 +332,7 @@ class CashReportController extends Controller
             // Détail par vente avec produits
             fputcsv($file, ['DÉTAIL PAR TICKET'], ';');
             foreach ($sales as $sale) {
-                fputcsv($file, ['Ticket ' . $sale->invoice_number . ' - ' . $sale->created_at->format('H:i')], ';');
+                fputcsv($file, ['Ticket ' . $sale->invoice_number . ' - ' . \App\Support\DateHelper::fmt($sale->created_at, 'H:i')], ';');
                 fputcsv($file, ['Produit', 'Qté', 'Prix unit.', 'Total'], ';');
                 foreach ($sale->items as $item) {
                     fputcsv($file, [
@@ -344,7 +356,7 @@ class CashReportController extends Controller
                     fputcsv($file, [
                         $sale?->invoice_number ?? '-',
                         $sale?->customer?->name ?? 'Client comptoir',
-                        $payment->created_at->format('H:i'),
+                        \App\Support\DateHelper::fmt($payment->created_at, 'H:i'),
                         ucfirst($payment->payment_method),
                         number_format($payment->amount, 2, ',', ' ') . ' FCFA',
                     ], ';');
@@ -375,12 +387,14 @@ class CashReportController extends Controller
             ->limit(30)
             ->get()
             ->map(function ($session) {
+                $hidden = $session->amountsHiddenFrom(auth()->user());
+
                 return [
                     'id' => $session->id,
                     'user' => $session->user->name ?? 'N/A',
-                    'opened_at' => $session->opened_at->format('d/m/Y H:i'),
-                    'closed_at' => $session->closed_at ? $session->closed_at->format('d/m/Y H:i') : null,
-                    'total_sales' => floatval($session->total_sales),
+                    'opened_at' => \App\Support\DateHelper::fmt($session->opened_at, 'd/m/Y H:i'),
+                    'closed_at' => $session->closed_at ? \App\Support\DateHelper::fmt($session->closed_at, 'd/m/Y H:i') : null,
+                    'total_sales' => $hidden ? null : floatval($session->total_sales),
                     'sales_count' => $session->sales_count,
                     'difference' => floatval($session->difference ?? 0),
                     'status' => $session->closed_at ? 'closed' : 'open',

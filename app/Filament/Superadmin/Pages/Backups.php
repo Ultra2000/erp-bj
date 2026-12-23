@@ -97,7 +97,7 @@ class Backups extends Page
             return [
                 'name' => $name,
                 'size' => $this->humanSize(filesize($path)),
-                'date' => Carbon::createFromTimestamp(filemtime($path))->format('d/m/Y H:i'),
+                'date' => \App\Support\DateHelper::fmt(Carbon::createFromTimestamp(filemtime($path)), 'd/m/Y H:i'),
                 'url' => route('superadmin.backups.download', ['file' => $name]),
             ];
         }, $files);

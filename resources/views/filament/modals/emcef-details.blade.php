@@ -40,7 +40,7 @@
             
             <div class="flex justify-between py-2">
                 <dt class="text-gray-500 dark:text-gray-400">Date de certification</dt>
-                <dd class="text-gray-900 dark:text-white">{{ $sale->emcef_certified_at?->format('d/m/Y à H:i:s') }}</dd>
+                <dd class="text-gray-900 dark:text-white">@dt($sale->emcef_certified_at, 'd/m/Y à H:i:s')</dd>
             </div>
         </dl>
     </div>

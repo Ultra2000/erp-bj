@@ -632,7 +632,7 @@ class PosService
                 'amount_paid' => round((float) $sale->amount_paid),
                 'remaining' => round($sale->remaining_amount),
                 'payment_status' => $sale->payment_status,
-                'date' => $sale->created_at->format('d/m/Y H:i'),
+                'date' => \App\Support\DateHelper::fmt($sale->created_at, 'd/m/Y H:i'),
             ])
             ->toArray();
     }
@@ -824,19 +824,22 @@ class PosService
     public function formatSessionStats(CashSession $session): array
     {
         $collections = $session->getCollectionPayments();
+        $hidden = $session->amountsHiddenFrom(auth()->user());
 
         return [
             'id' => $session->id,
             'opening_amount' => floatval($session->opening_amount),
-            'total_sales' => floatval($session->total_sales),
+            // Clôture aveugle : montants absents tant que la caisse n'est pas comptée
+            'amounts_hidden' => $hidden,
+            'total_sales' => $hidden ? null : floatval($session->total_sales),
             'sales_count' => intval($session->sales_count ?? 0),
-            'cash_sales' => floatval($session->total_cash),
-            'card_sales' => floatval($session->total_card),
-            'mobile_sales' => floatval($session->total_mobile),
-            'cash_in_drawer' => floatval($session->opening_amount) + floatval($session->total_cash),
-            'opened_at' => $session->opened_at?->format('H:i'),
+            'cash_sales' => $hidden ? null : floatval($session->total_cash),
+            'card_sales' => $hidden ? null : floatval($session->total_card),
+            'mobile_sales' => $hidden ? null : floatval($session->total_mobile),
+            'cash_in_drawer' => $hidden ? null : floatval($session->opening_amount) + floatval($session->total_cash),
+            'opened_at' => \App\Support\DateHelper::fmt($session->opened_at, 'H:i'),
             'collections_count' => $collections->unique('payable_id')->count(),
-            'collections_total' => round($collections->sum('amount')),
+            'collections_total' => $hidden ? null : round($collections->sum('amount')),
         ];
     }
 }

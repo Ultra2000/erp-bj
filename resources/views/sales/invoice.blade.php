@@ -557,7 +557,7 @@
     {{-- Référence facture d'origine pour les avoirs (exigence DGI) --}}
     @if($sale->type === 'credit_note' && $sale->parent)
         <div style="background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:12px 16px;margin-bottom:16px;font-size:13px;">
-            <strong style="color:#856404;">Avoir relatif à la facture N° {{ $sale->parent->invoice_number }} du {{ $sale->parent->created_at->format('d/m/Y') }}</strong>
+            <strong style="color:#856404;">Avoir relatif à la facture N° {{ $sale->parent->invoice_number }} du @dt($sale->parent->created_at, 'd/m/Y')</strong>
             <div style="margin-top:6px;color:#555;">
                 <span><strong>Facture d'origine :</strong> {{ $sale->parent->invoice_number }}</span>
                 @if($sale->parent->emcef_code_mecef)

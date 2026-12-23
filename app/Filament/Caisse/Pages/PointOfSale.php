@@ -193,7 +193,8 @@ class PointOfSale extends Page
         
         return [
             'sales_count' => (int) ($session->sales_count ?? 0),
-            'total_sales' => (float) ($session->total_sales ?? 0),
+            // Clôture aveugle : montant masqué tant que la caisse n'est pas comptée
+            'total_sales' => $session->amountsHiddenFrom(auth()->user()) ? null : (float) ($session->total_sales ?? 0),
         ];
     }
 

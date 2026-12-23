@@ -76,11 +76,15 @@ class CashSessionsHistory extends Page implements HasTable
                     ->alignEnd(),
                 Tables\Columns\TextColumn::make('total_sales')
                     ->label('Total ventes')
+                    ->state(fn ($record) => $record->amountsHiddenFrom(auth()->user()) ? null : $record->total_sales)
+                    ->placeholder('Après comptage')
                     ->money(fn () => Filament::getTenant()?->currency ?? 'XOF')
                     ->alignEnd()
                     ->color('success'),
                 Tables\Columns\TextColumn::make('total_cash')
                     ->label('Espèces')
+                    ->state(fn ($record) => $record->amountsHiddenFrom(auth()->user()) ? null : $record->total_cash)
+                    ->placeholder('Après comptage')
                     ->money(fn () => Filament::getTenant()?->currency ?? 'XOF')
                     ->alignEnd()
                     ->toggleable(),
@@ -126,7 +130,7 @@ class CashSessionsHistory extends Page implements HasTable
                 Tables\Actions\Action::make('view')
                     ->label('Détails')
                     ->icon('heroicon-o-eye')
-                    ->modalHeading(fn ($record) => 'Session du ' . $record->opened_at->format('d/m/Y H:i'))
+                    ->modalHeading(fn ($record) => 'Session du ' . \App\Support\DateHelper::fmt($record->opened_at, 'd/m/Y H:i'))
                     ->modalContent(function ($record) {
                         $session = $record->fresh();
                         $collections = $session->getCollectionPayments();

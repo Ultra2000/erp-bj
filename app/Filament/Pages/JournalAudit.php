@@ -68,7 +68,7 @@ class JournalAudit extends Page
                 'vat_coherence' => $this->auditVatCoherence($companyId),
                 'anomalies' => $this->detectAnomalies($companyId),
                 'lettering_stats' => $this->getLetteringStats($companyId),
-                'last_audit' => now()->format('d/m/Y H:i:s'),
+                'last_audit' => \App\Support\DateHelper::fmt(now(), 'd/m/Y H:i:s'),
             ];
         });
     }
@@ -378,7 +378,7 @@ class JournalAudit extends Page
                 'icon' => 'heroicon-o-exclamation-triangle',
                 'title' => "Vente sans écriture",
                 'description' => "Facture {$sale->invoice_number} ({$sale->total} FCFA) n'a pas d'écriture comptable",
-                'date' => $sale->created_at->format('d/m/Y'),
+                'date' => \App\Support\DateHelper::fmt($sale->created_at, 'd/m/Y'),
                 'action' => "Régénérer les écritures",
             ];
         }
@@ -401,7 +401,7 @@ class JournalAudit extends Page
                 'icon' => 'heroicon-o-exclamation-triangle',
                 'title' => "Achat sans écriture",
                 'description' => "Achat {$purchase->reference} ({$purchase->total} FCFA) n'a pas d'écriture comptable",
-                'date' => $purchase->created_at->format('d/m/Y'),
+                'date' => \App\Support\DateHelper::fmt($purchase->created_at, 'd/m/Y'),
                 'action' => "Régénérer les écritures",
             ];
         }

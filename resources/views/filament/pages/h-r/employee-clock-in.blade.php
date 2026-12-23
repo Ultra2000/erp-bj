@@ -30,7 +30,7 @@
                         </div>
                     </div>
                     <div class="text-right">
-                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ now()->format('l d F Y') }}</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">{{ now(config('app.display_timezone', 'Africa/Porto-Novo'))->format('l d F Y') }}</p>
                         <p class="text-3xl font-bold text-gray-900 dark:text-white" x-data x-text="new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute:'2-digit'})" x-init="setInterval(() => $el.textContent = new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute:'2-digit'}), 1000)"></p>
                     </div>
                 </div>

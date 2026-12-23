@@ -16,7 +16,7 @@
         </div>
         <div>
             <span class="text-sm text-gray-500">Date</span>
-            <div class="font-medium">{{ $movement->created_at->format('d/m/Y H:i') }}</div>
+            <div class="font-medium">@dt($movement->created_at, 'd/m/Y H:i')</div>
         </div>
     </div>
 

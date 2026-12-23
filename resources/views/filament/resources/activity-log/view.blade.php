@@ -10,7 +10,7 @@
                     Détails de l'activité
                 </h3>
                 <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                    Le {{ $record->created_at->format('d/m/Y à H:i:s') }}
+                    Le @dt($record->created_at, 'd/m/Y à H:i:s')
                 </p>
             </div>
         </div>

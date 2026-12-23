@@ -82,7 +82,7 @@
                         <div class="flex items-center gap-6">
                             {{-- Stats rapides --}}
                             <div class="hidden md:flex items-center gap-6">
-                                <div class="text-center px-4 py-2 rounded-xl" style="background: rgba(255,255,255,0.1);">
+                                <div x-show="!sessionStats.amounts_hidden" class="text-center px-4 py-2 rounded-xl" style="background: rgba(255,255,255,0.1);">
                                     <div class="text-2xl font-bold text-white" x-text="formatPrice(sessionStats.total_sales)">0 FCFA</div>
                                     <div class="text-xs" style="color: rgba(255,255,255,0.7);">Ventes</div>
                                 </div>
@@ -90,7 +90,7 @@
                                     <div class="text-2xl font-bold text-white" x-text="sessionStats.sales_count">0</div>
                                     <div class="text-xs" style="color: rgba(255,255,255,0.7);">Tickets</div>
                                 </div>
-                                <div class="text-center px-4 py-2 rounded-xl" style="background: rgba(255,255,255,0.1);">
+                                <div x-show="!sessionStats.amounts_hidden" class="text-center px-4 py-2 rounded-xl" style="background: rgba(255,255,255,0.1);">
                                     <div class="text-2xl font-bold text-white" x-text="formatPrice(sessionStats.cash_in_drawer)">0 FCFA</div>
                                     <div class="text-xs" style="color: rgba(255,255,255,0.7);">En caisse</div>
                                 </div>
@@ -122,7 +122,7 @@
                             </button>
 
                             {{-- Bouton Rapport --}}
-                            <button @click="openReportModal()" 
+                            <button x-show="!sessionStats.amounts_hidden" @click="openReportModal()" 
                                     class="p-3 rounded-xl transition-all text-white" style="background: rgba(255,255,255,0.2);"
                                     title="Rapport de caisse">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -880,15 +880,11 @@
                     {{-- ═══ PHASE 1 : Clôture Aveugle — saisie du comptage ═══ --}}
                     <template x-if="!closeResult">
                         <div class="space-y-6">
-                            {{-- Infos non-sensibles uniquement (pas de montants espèces) --}}
-                            <div class="grid grid-cols-2 gap-4">
+                            {{-- Aucun montant ici : le total des ventes permettrait de déduire l'attendu --}}
+                            <div>
                                 <div class="bg-gray-50 dark:bg-gray-700 rounded-xl p-4 text-center">
                                     <p class="text-sm text-gray-500 dark:text-gray-400">Nombre de ventes</p>
                                     <p class="text-xl font-bold text-gray-900 dark:text-white" x-text="sessionStats.sales_count || 0"></p>
-                                </div>
-                                <div class="bg-gray-50 dark:bg-gray-700 rounded-xl p-4 text-center">
-                                    <p class="text-sm text-gray-500 dark:text-gray-400">Total ventes</p>
-                                    <p class="text-xl font-bold text-green-600" x-text="formatPrice(sessionStats.total_sales)"></p>
                                 </div>
                             </div>
 
@@ -1458,6 +1454,7 @@
                 closingAmount: '',
                 closeResult: null,
                 sessionStats: {
+                    amounts_hidden: true,
                     opening_amount: 0,
                     total_sales: 0,
                     sales_count: 0,

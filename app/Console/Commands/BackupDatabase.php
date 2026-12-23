@@ -131,7 +131,7 @@ class BackupDatabase extends Command
     protected function emailBackup(string $file, string $recipient, int $maxMb, string $database, float $sizeMo): void
     {
         $filename = basename($file);
-        $date = Carbon::now()->format('d/m/Y H:i');
+        $date = \App\Support\DateHelper::fmt(now(), 'd/m/Y H:i');
 
         try {
             if ($sizeMo > $maxMb) {
