@@ -18,6 +18,12 @@ return new class extends Migration
         // Mettre à jour les valeurs existantes 'FR' → 'BJ'
         DB::table('warehouses')->where('country', 'FR')->update(['country' => 'BJ']);
 
+        // SQLite (tests) ne connaît pas SHOW INDEX : l'index y est corrigé par
+        // la migration 2026_07_28_000001.
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         // 2. Corriger le unique global sur code → unique par company
         $indexes = collect(DB::select("SHOW INDEX FROM warehouses WHERE Column_name = 'code' AND Non_unique = 0"));
         foreach ($indexes as $index) {

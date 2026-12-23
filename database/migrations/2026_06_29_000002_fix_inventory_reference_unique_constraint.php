@@ -13,6 +13,11 @@ return new class extends Migration
             return;
         }
 
+        // SQLite (tests) : déjà fait par la migration 2026_05_24_000002, et SHOW INDEX n'existe pas.
+        if (DB::getDriverName() === 'sqlite') {
+            return;
+        }
+
         // Drop the global unique on reference and replace with per-company unique
         $indexes = DB::select("SHOW INDEX FROM inventories WHERE Column_name = 'reference' AND Non_unique = 0 AND Key_name != 'PRIMARY'");
 

@@ -80,7 +80,14 @@ return new class extends Migration
         // Les observers utilisent des types comme 'sale_adjustment', 'credit_note',
         // 'credit_note_cancel', 'sale_return' qui ne sont pas dans l'ENUM original.
         // On convertit en VARCHAR pour plus de flexibilité.
-        DB::statement("ALTER TABLE stock_movements MODIFY COLUMN `type` VARCHAR(50) NOT NULL");
+        if (DB::getDriverName() === 'sqlite') {
+            // SQLite (tests) ne connaît pas MODIFY COLUMN
+            Schema::table('stock_movements', function (Blueprint $table) {
+                $table->string('type', 50)->change();
+            });
+        } else {
+            DB::statement("ALTER TABLE stock_movements MODIFY COLUMN `type` VARCHAR(50) NOT NULL");
+        }
     }
 
     public function down(): void
