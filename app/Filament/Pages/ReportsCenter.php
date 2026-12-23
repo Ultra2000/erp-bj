@@ -54,7 +54,7 @@ class ReportsCenter extends Page implements HasForms
     public ?string $stock_warehouse_id = null;
     public bool $stock_low_only = false;
 
-    // Formulaire bilan comptable
+    // Formulaire synthèse d'activité
     public ?string $financial_start_date = null;
     public ?string $financial_end_date = null;
 

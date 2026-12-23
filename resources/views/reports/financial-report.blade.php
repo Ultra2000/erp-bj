@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Bilan Comptable - {{ $startDate }} au {{ $endDate }}</title>
+    <title>Synthèse d'activité - {{ $startDate }} au {{ $endDate }}</title>
     <style>
         @page {
             size: A4;
@@ -212,7 +212,7 @@
 </head>
 <body>
     <div class="header">
-        <h1>BILAN COMPTABLE</h1>
+        <h1>SYNTHÈSE D'ACTIVITÉ</h1>
         <div class="company">{{ $company->name ?? 'Entreprise' }}</div>
         <div class="period">Du {{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }} au {{ \Carbon\Carbon::parse($endDate)->format('d/m/Y') }}</div>
     </div>
@@ -222,23 +222,29 @@
         <h2>Résultat de la période</h2>
         <table class="summary-grid">
             <tr>
-                <td width="25%">
+                <td width="20%">
                     <div class="summary-value highlight-green">{{ number_format($summary['revenue'], 0, ',', ' ') }} FCFA</div>
                     <div class="summary-label">Chiffre d'affaires HT</div>
                 </td>
-                <td width="25%">
+                <td width="20%">
                     <div class="summary-value highlight-red">{{ number_format($summary['expenses'], 0, ',', ' ') }} FCFA</div>
                     <div class="summary-label">Achats HT</div>
                 </td>
-                <td width="25%">
+                <td width="20%">
                     <div class="summary-value {{ $summary['gross_profit'] >= 0 ? 'profit-positive' : 'profit-negative' }}">
                         {{ number_format($summary['gross_profit'], 0, ',', ' ') }} FCFA
                     </div>
-                    <div class="summary-label">Marge brute</div>
+                    <div class="summary-label">Ventes − achats ({{ $summary['margin_percent'] }}%)</div>
                 </td>
-                <td width="25%">
-                    <div class="summary-value">{{ $summary['margin_percent'] }}%</div>
-                    <div class="summary-label">Taux de marge</div>
+                <td width="20%">
+                    <div class="summary-value highlight-red">{{ number_format($summary['other_expenses'], 0, ',', ' ') }} FCFA</div>
+                    <div class="summary-label">Dépenses</div>
+                </td>
+                <td width="20%">
+                    <div class="summary-value {{ $summary['net_result'] >= 0 ? 'profit-positive' : 'profit-negative' }}">
+                        {{ number_format($summary['net_result'], 0, ',', ' ') }} FCFA
+                    </div>
+                    <div class="summary-label">Résultat simplifié</div>
                 </td>
             </tr>
         </table>
@@ -255,6 +261,12 @@
                             <td>Nombre de ventes</td>
                             <td class="right"><strong>{{ number_format($sales['count']) }}</strong></td>
                         </tr>
+                        @if($sales['credit_notes_count'] > 0)
+                        <tr>
+                            <td>Avoirs déduits ({{ $sales['credit_notes_count'] }})</td>
+                            <td class="right highlight-red">−{{ number_format($sales['credit_notes_ttc'], 0, ',', ' ') }} FCFA TTC</td>
+                        </tr>
+                        @endif
                         <tr>
                             <td>Total HT</td>
                             <td class="right highlight-green"><strong>{{ number_format($sales['total_ht'], 0, ',', ' ') }} FCFA</strong></td>
@@ -335,9 +347,9 @@
     </div>
 
     {{-- Évolution mensuelle --}}
-    @if($salesByMonth->count() > 0 || $purchasesByMonth->count() > 0)
+    @if(count($months) > 0)
     <div class="section" style="margin-top: 20px;">
-        <div class="section-title">Évolution mensuelle</div>
+        <div class="section-title">Évolution mensuelle (TTC)</div>
         <table class="month-table">
             <thead>
                 <tr>
@@ -346,30 +358,17 @@
                     <th>Ventes (FCFA)</th>
                     <th>Achats (nb)</th>
                     <th>Achats (FCFA)</th>
-                    <th>Résultat</th>
+                    <th>Dépenses (FCFA)</th>
+                    <th>Solde</th>
                 </tr>
             </thead>
             <tbody>
                 @php
-                    $months = [];
-                    foreach($salesByMonth as $s) {
-                        $key = $s->year . '-' . str_pad($s->month, 2, '0', STR_PAD_LEFT);
-                        $months[$key] = ['year' => $s->year, 'month' => $s->month, 'sales_count' => $s->count, 'sales_total' => $s->total, 'purchases_count' => 0, 'purchases_total' => 0];
-                    }
-                    foreach($purchasesByMonth as $p) {
-                        $key = $p->year . '-' . str_pad($p->month, 2, '0', STR_PAD_LEFT);
-                        if (!isset($months[$key])) {
-                            $months[$key] = ['year' => $p->year, 'month' => $p->month, 'sales_count' => 0, 'sales_total' => 0, 'purchases_count' => 0, 'purchases_total' => 0];
-                        }
-                        $months[$key]['purchases_count'] = $p->count;
-                        $months[$key]['purchases_total'] = $p->total;
-                    }
-                    ksort($months);
                     $monthNames = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
                 @endphp
                 @foreach($months as $m)
                     @php
-                        $result = ($m['sales_total'] ?? 0) - ($m['purchases_total'] ?? 0);
+                        $result = $m['sales_total'] - $m['purchases_total'] - $m['expenses_total'];
                     @endphp
                     <tr>
                         <td><strong>{{ $monthNames[(int) $m['month']] ?? $m['month'] }} {{ $m['year'] }}</strong></td>
@@ -377,6 +376,7 @@
                         <td class="positive">{{ number_format($m['sales_total'], 0, ',', ' ') }} FCFA</td>
                         <td>{{ $m['purchases_count'] }}</td>
                         <td class="negative">{{ number_format($m['purchases_total'], 0, ',', ' ') }} FCFA</td>
+                        <td class="negative">{{ number_format($m['expenses_total'], 0, ',', ' ') }} FCFA</td>
                         <td class="{{ $result >= 0 ? 'positive' : 'negative' }}"><strong>{{ number_format($result, 0, ',', ' ') }} FCFA</strong></td>
                     </tr>
                 @endforeach
@@ -476,18 +476,10 @@
             <tbody>
                 @php
                     $totalPayments = $salesByPayment->sum('total');
-                    $paymentLabels = [
-                        'cash' => 'Espèces',
-                        'card' => 'Carte bancaire',
-                        'mobile' => 'Paiement mobile',
-                        'transfer' => 'Virement',
-                        'check' => 'Chèque',
-                        'mixed' => 'Mixte',
-                    ];
                 @endphp
                 @foreach($salesByPayment as $payment)
                 <tr>
-                    <td>{{ $paymentLabels[$payment->payment_method] ?? ucfirst($payment->payment_method) }}</td>
+                    <td>{{ $payment->label }}</td>
                     <td class="center">{{ $payment->count }}</td>
                     <td class="right">{{ number_format($payment->total, 0, ',', ' ') }} FCFA</td>
                     <td class="right">{{ $totalPayments > 0 ? number_format(($payment->total / $totalPayments) * 100, 1) : 0 }}%</td>
@@ -500,7 +492,8 @@
 
     <div class="footer">
         {{ $company->name ?? 'GestStock' }} - {{ $company->getTaxIdLabel() }} : {{ $company->tax_number ?? 'N/A' }}<br>
-        Bilan comptable généré le @dt($generatedAt) - Document à usage interne.
+        Synthèse d'activité générée le @dt($generatedAt) - Document à usage interne, ne remplace pas un bilan comptable.<br>
+        Résultat simplifié : ventes − achats − dépenses de la période, sans tenir compte de la variation du stock.
     </div>
 </body>
 </html>

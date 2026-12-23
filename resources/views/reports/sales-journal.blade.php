@@ -170,39 +170,34 @@
         <tbody>
             @foreach($sales as $sale)
                 @php
-                    $ht = $sale->total_ht ?? ($sale->total - ($sale->total_vat ?? 0));
+                    // Un avoir est affiché et compté en négatif
+                    $sign = $sale->reportSign();
+                    $signed = fn ($value) => $sign === -1 ? -abs((float) $value) : (float) $value;
+                    $ht = $signed($sale->total_ht ?? $sale->total);
                     $paymentClass = match($sale->payment_method) {
                         'cash' => 'payment-cash',
                         'card' => 'payment-card',
-                        'mobile' => 'payment-mobile',
+                        'mobile', 'mobile_money' => 'payment-mobile',
                         default => 'payment-other',
                     };
-                    $paymentLabel = match($sale->payment_method) {
-                        'cash' => 'Espèces',
-                        'card' => 'Carte',
-                        'mobile' => 'Mobile',
-                        'transfer' => 'Virement',
-                        'check' => 'Chèque',
-                        'mixed' => 'Mixte',
-                        default => ucfirst($sale->payment_method ?? '-'),
-                    };
+                    $paymentLabel = \App\Models\Sale::paymentMethodLabel($sale->payment_method);
                 @endphp
                 <tr>
                     <td>@dt($sale->created_at, 'd/m/Y')</td>
-                    <td><strong>{{ $sale->invoice_number }}</strong></td>
+                    <td><strong>{{ $sale->invoice_number }}</strong>@if($sale->isCreditNote()) (avoir)@endif</td>
                     <td>{{ Str::limit($sale->customer?->name ?? 'Client comptoir', 25) }}</td>
                     <td class="{{ $paymentClass }}">{{ $paymentLabel }}</td>
                     <td class="right">{{ number_format($ht, 2, ',', ' ') }} FCFA</td>
-                    <td class="right">{{ number_format($sale->total_vat ?? 0, 2, ',', ' ') }} FCFA</td>
+                    <td class="right">{{ number_format($signed($sale->total_vat), 2, ',', ' ') }} FCFA</td>
                     @if(($totals['total_aib'] ?? 0) > 0)
-                    <td class="right">{{ number_format($sale->aib_amount ?? 0, 2, ',', ' ') }} FCFA</td>
+                    <td class="right">{{ number_format($signed($sale->aib_amount), 2, ',', ' ') }} FCFA</td>
                     @endif
-                    <td class="right"><strong>{{ number_format($sale->total, 2, ',', ' ') }} FCFA</strong></td>
+                    <td class="right"><strong>{{ number_format($signed($sale->total), 2, ',', ' ') }} FCFA</strong></td>
                     <td>{{ $sale->items->count() }} art. ({{ $sale->items->sum('quantity') }} u.)</td>
                 </tr>
             @endforeach
             <tr class="total-row">
-                <td colspan="4"><strong>TOTAUX ({{ $totals['count'] }} factures)</strong></td>
+                <td colspan="4"><strong>TOTAUX ({{ $totals['count'] }} factures{{ $totals['credit_notes_count'] > 0 ? ', ' . $totals['credit_notes_count'] . ' avoir(s) déduit(s)' : '' }})</strong></td>
                 <td class="right"><strong>{{ number_format($totals['total_ht'], 2, ',', ' ') }} FCFA</strong></td>
                 <td class="right"><strong>{{ number_format($totals['total_tva'], 2, ',', ' ') }} FCFA</strong></td>
                 @if(($totals['total_aib'] ?? 0) > 0)

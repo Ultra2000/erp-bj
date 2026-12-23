@@ -249,7 +249,7 @@
         <!-- Pied de page -->
         <div class="footer">
             <p>
-                Document généré le {{ now()->translatedFormat('d F Y à H:i') }}<br>
+                Document généré le @dt(now(), 'd/m/Y H:i')<br>
                 {{ $company->name }} - {{ $company->getTaxIdLabel() }} : {{ $company->tax_number ?? 'Non renseigné' }}<br>
                 {{ $company->address ?? '' }}
             </p>

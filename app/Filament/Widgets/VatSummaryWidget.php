@@ -2,9 +2,8 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\Sale;
-use App\Models\Purchase;
 use App\Models\AccountingSetting;
+use App\Services\ActivityReportService;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Filament\Facades\Filament;
@@ -54,34 +53,22 @@ class VatSummaryWidget extends BaseWidget
         $startOfMonth = Carbon::now()->startOfMonth();
         $endOfMonth = Carbon::now()->endOfMonth();
         
-        // TVA Collectée (ventes du mois - status completed)
-        $vatCollectedThisMonth = Sale::where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
-            ->sum('total_vat') ?? 0;
-        
-        // TVA Déductible (achats du mois - status completed)
-        $vatDeductibleThisMonth = Purchase::where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
-            ->sum('total_vat') ?? 0;
+        // Avoirs déduits ; mêmes calculs que « Rapports & TVA »
+        $thisMonth = new ActivityReportService((int) $companyId, $startOfMonth->toDateString(), $endOfMonth->toDateString());
+        $vatCollectedThisMonth = $thisMonth->salesTotals()['total_tva'];
+        $vatDeductibleThisMonth = $thisMonth->purchasesTotals()['total_tva'];
         
         // TVA à payer ou crédit de TVA
         $vatBalance = $vatCollectedThisMonth - $vatDeductibleThisMonth;
         
         // Tendance vs mois précédent
-        $startOfLastMonth = Carbon::now()->subMonth()->startOfMonth();
-        $endOfLastMonth = Carbon::now()->subMonth()->endOfMonth();
-        
-        $vatCollectedLastMonth = Sale::where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startOfLastMonth, $endOfLastMonth])
-            ->sum('total_vat') ?? 0;
-        
-        $vatDeductibleLastMonth = Purchase::where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startOfLastMonth, $endOfLastMonth])
-            ->sum('total_vat') ?? 0;
+        $lastMonth = new ActivityReportService(
+            (int) $companyId,
+            Carbon::now()->subMonthNoOverflow()->startOfMonth()->toDateString(),
+            Carbon::now()->subMonthNoOverflow()->endOfMonth()->toDateString(),
+        );
+        $vatCollectedLastMonth = $lastMonth->salesTotals()['total_tva'];
+        $vatDeductibleLastMonth = $lastMonth->purchasesTotals()['total_tva'];
         
         // Calculer les variations
         $collectedChange = $vatCollectedLastMonth > 0 

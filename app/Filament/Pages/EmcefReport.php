@@ -106,8 +106,8 @@ class EmcefReport extends Page implements HasForms, HasTable
             ->select(
                 'sale_items.vat_category',
                 'sale_items.vat_rate',
-                DB::raw('SUM(sale_items.total_price_ht) as base_ht'),
-                DB::raw('SUM(sale_items.vat_amount) as vat_amount'),
+                DB::raw('ROUND(SUM(sale_items.total_price_ht * (1 - COALESCE(sales.discount_percent, 0) / 100.0))) as base_ht'),
+                DB::raw('ROUND(SUM(sale_items.vat_amount * (1 - COALESCE(sales.discount_percent, 0) / 100.0))) as vat_amount'),
                 DB::raw('COUNT(DISTINCT sales.id) as invoice_count')
             )
             ->groupBy('sale_items.vat_category', 'sale_items.vat_rate')
@@ -159,8 +159,8 @@ class EmcefReport extends Page implements HasForms, HasTable
             ->join('purchase_items', 'purchases.id', '=', 'purchase_items.purchase_id')
             ->select(
                 'purchase_items.vat_rate',
-                DB::raw('SUM(purchase_items.total_price_ht) as base_ht'),
-                DB::raw('SUM(purchase_items.vat_amount) as vat_amount'),
+                DB::raw('ROUND(SUM(purchase_items.total_price_ht * (1 - COALESCE(purchases.discount_percent, 0) / 100.0))) as base_ht'),
+                DB::raw('ROUND(SUM(purchase_items.vat_amount * (1 - COALESCE(purchases.discount_percent, 0) / 100.0))) as vat_amount'),
                 DB::raw('COUNT(DISTINCT purchases.id) as invoice_count')
             )
             ->groupBy('purchase_items.vat_rate')

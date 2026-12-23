@@ -2,9 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Models\BankTransaction;
-use App\Models\Sale;
-use App\Models\Purchase;
+use App\Services\ActivityReportService;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Section;
@@ -14,7 +12,6 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
 use Filament\Pages\Page;
 use Filament\Facades\Filament;
-use Illuminate\Support\Facades\DB;
 use Filament\Actions\Action;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -114,68 +111,51 @@ class AccountingReports extends Page implements HasForms
         }
     }
 
+    protected function report(): ActivityReportService
+    {
+        return new ActivityReportService(
+            (int) Filament::getTenant()?->id,
+            Carbon::parse($this->data['start_date'])->toDateString(),
+            Carbon::parse($this->data['end_date'])->toDateString(),
+        );
+    }
+
     public function getReportData()
     {
-        $companyId = Filament::getTenant()?->id;
-        $startDate = $this->data['start_date'];
-        $endDate = $this->data['end_date'] . ' 23:59:59';
+        $report = $this->report();
 
-        // 1. Recettes issues des Ventes (Chiffre d'Affaires)
-        $salesByMethod = Sale::withoutGlobalScopes()->where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->selectRaw('payment_method, SUM(total) as total')
-            ->groupBy('payment_method')
-            ->pluck('total', 'payment_method');
+        // Ventes nettes des avoirs, tous modes de paiement confondus
+        $sales = $report->salesTotals();
+        $purchases = $report->purchasesTotals();
+        $expenses = $report->expensesTotal();
+        $byMethod = $report->salesByPayment()->pluck('total', 'payment_method');
 
-        $salesCash = (float) ($salesByMethod['cash'] ?? 0);
-        $salesBank = (float) (($salesByMethod['card'] ?? 0) + ($salesByMethod['transfer'] ?? 0) + ($salesByMethod['check'] ?? 0));
-        $salesOther = (float) (($salesByMethod['sepa_debit'] ?? 0) + ($salesByMethod['paypal'] ?? 0));
+        $cash = (float) ($byMethod['cash'] ?? 0);
+        $mobile = (float) ($byMethod['mobile_money'] ?? 0);
+        $bank = (float) $byMethod->only(['card', 'transfer', 'bank_transfer', 'check'])->sum();
 
-        // 2. Dépenses issues des Achats (uniquement achats complétés)
-        $purchasesTotal = Purchase::withoutGlobalScopes()->where('company_id', $companyId)
-            ->whereIn('status', ['completed', 'received', 'paid'])
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->sum('total');
-
-        // TVA Collectée réelle (depuis les ventes)
-        $salesData = Sale::withoutGlobalScopes()->where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->selectRaw('COALESCE(SUM(total_ht), 0) as total_ht, COALESCE(SUM(total_vat), 0) as total_vat, COALESCE(SUM(total), 0) as total')
-            ->first();
-
-        // TVA Déductible réelle (depuis les achats)
-        $purchasesData = Purchase::withoutGlobalScopes()->where('company_id', $companyId)
-            ->whereIn('status', ['completed', 'received', 'paid'])
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->selectRaw('COALESCE(SUM(total_ht), 0) as total_ht, COALESCE(SUM(total_vat), 0) as total_vat, COALESCE(SUM(total), 0) as total')
-            ->first();
-
-        $vatCollected = (float) ($salesData->total_vat ?? 0);
-        $vatDeductible = (float) ($purchasesData->total_vat ?? 0);
-        $vatToPay = $vatCollected - $vatDeductible;
-
-        // Calcul du résultat
-        $totalRecettes = $salesCash + $salesBank + $salesOther;
-        $totalDepenses = (float) $purchasesTotal;
-        $resultat = $totalRecettes - $totalDepenses;
+        $vatToPay = $sales['total_tva'] - $purchases['total_tva'];
 
         return [
-            'income' => $salesBank,
-            'cash_income' => $salesCash,
-            'other_income' => $salesOther,
-            'total_revenue' => $totalRecettes,
-            'expenses' => $totalDepenses,
-            'balance' => $resultat,
+            'cash_income' => $cash,
+            'mobile_income' => $mobile,
+            'income' => $bank,
+            // Tout le reste (mixte, crédit, épargne…) : la somme des cartes = total des ventes
+            'other_income' => $sales['total_ttc'] - $cash - $mobile - $bank,
+            'total_revenue' => $sales['total_ttc'],
+            'credit_notes_count' => $sales['credit_notes_count'],
+            'credit_notes_ttc' => $sales['credit_notes_ttc'],
+            'expenses' => $purchases['total_ttc'],
+            'other_expenses' => $expenses,
+            'balance' => $sales['total_ttc'] - $purchases['total_ttc'] - $expenses,
             // Données ventes
-            'sales_ht' => (float) ($salesData->total_ht ?? 0),
-            'sales_ttc' => (float) ($salesData->total ?? 0),
-            'vat_collected' => $vatCollected,
+            'sales_ht' => $sales['total_ht'],
+            'sales_ttc' => $sales['total_ttc'],
+            'vat_collected' => $sales['total_tva'],
             // Données achats
-            'purchases_ht' => (float) ($purchasesData->total_ht ?? 0),
-            'purchases_ttc' => (float) ($purchasesData->total ?? 0),
-            'vat_deductible' => $vatDeductible,
+            'purchases_ht' => $purchases['total_ht'],
+            'purchases_ttc' => $purchases['total_ttc'],
+            'vat_deductible' => $purchases['total_tva'],
             // Solde TVA
             'vat_to_pay' => $vatToPay,
             'vat_status' => $vatToPay >= 0 ? 'à_reverser' : 'crédit',
@@ -187,28 +167,7 @@ class AccountingReports extends Page implements HasForms
      */
     public function getVatCollectedBreakdown(): array
     {
-        $companyId = Filament::getTenant()?->id;
-        $startDate = $this->data['start_date'];
-        $endDate = $this->data['end_date'] . ' 23:59:59';
-
-        return Sale::withoutGlobalScopes()->where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->with('items')
-            ->get()
-            ->flatMap(fn ($sale) => $sale->getVatBreakdown())
-            ->groupBy('rate')
-            ->map(function ($items, $rate) {
-                return [
-                    'rate' => (float) $rate,
-                    'category' => $items->first()['category'] ?? 'S',
-                    'base' => $items->sum('base'),
-                    'amount' => $items->sum('amount'),
-                ];
-            })
-            ->sortByDesc('rate')
-            ->values()
-            ->toArray();
+        return $this->report()->vatCollected();
     }
 
     /**
@@ -216,27 +175,7 @@ class AccountingReports extends Page implements HasForms
      */
     public function getVatDeductibleBreakdown(): array
     {
-        $companyId = Filament::getTenant()?->id;
-        $startDate = $this->data['start_date'];
-        $endDate = $this->data['end_date'] . ' 23:59:59';
-
-        return Purchase::withoutGlobalScopes()->where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startDate, $endDate])
-            ->with('items')
-            ->get()
-            ->flatMap(fn ($purchase) => $purchase->getVatBreakdown())
-            ->groupBy('rate')
-            ->map(function ($items, $rate) {
-                return [
-                    'rate' => (float) $rate,
-                    'base' => $items->sum('base'),
-                    'amount' => $items->sum('amount'),
-                ];
-            })
-            ->sortByDesc('rate')
-            ->values()
-            ->toArray();
+        return $this->report()->vatDeductible();
     }
 
     public function getCurrency(): string

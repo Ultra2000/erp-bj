@@ -50,14 +50,14 @@
                 </div>
             </div>
 
-            {{-- Carte Bilan Comptable --}}
+            {{-- Carte Synthèse d'activité --}}
             <div style="background: white; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); overflow: hidden; border: 1px solid #e5e7eb;" class="dark:!bg-gray-800 dark:!border-gray-700">
                 <div style="background: #8b5cf6; padding: 1rem;">
                     <div class="flex items-center gap-3" style="color: white;">
                         <x-heroicon-o-calculator class="w-6 h-6" />
-                        <h3 style="font-size: 1.125rem; font-weight: bold; color: white;">Bilan Comptable</h3>
+                        <h3 style="font-size: 1.125rem; font-weight: bold; color: white;">Synthèse d'activité</h3>
                     </div>
-                    <p style="color: #ddd6fe; font-size: 0.875rem; margin-top: 0.25rem;">Synthèse financière complète</p>
+                    <p style="color: #ddd6fe; font-size: 0.875rem; margin-top: 0.25rem;">Ventes, achats, dépenses et TVA</p>
                 </div>
                 <div style="padding: 1.5rem;" class="space-y-4">
                     <div class="grid grid-cols-2 gap-4">
@@ -72,12 +72,12 @@
                     </div>
                     <div style="background: #f5f3ff; border-radius: 0.75rem; padding: 1rem;" class="dark:!bg-violet-900/20">
                         <p style="font-size: 0.875rem; color: #6d28d9;" class="dark:!text-violet-300">
-                            <strong>Inclut :</strong> CA, achats, marge brute, TVA, évolution mensuelle, top clients/fournisseurs
+                            <strong>Inclut :</strong> CA net des avoirs, achats, dépenses, TVA, évolution mensuelle, top clients/fournisseurs
                         </p>
                     </div>
                     <button wire:click="downloadFinancialReport" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; background: #8b5cf6; color: white !important; font-weight: 600; border-radius: 0.75rem; border: none; cursor: pointer;" onmouseover="this.style.background='#7c3aed'" onmouseout="this.style.background='#8b5cf6'">
                         <x-heroicon-o-arrow-down-tray class="w-5 h-5" />
-                        <span style="color: white !important;">Télécharger le Bilan PDF</span>
+                        <span style="color: white !important;">Télécharger la synthèse PDF</span>
                     </button>
                 </div>
             </div>
@@ -259,7 +259,7 @@
                    class="dark:!bg-violet-900/20 hover:!bg-violet-100 dark:hover:!bg-violet-900/30">
                     <x-heroicon-o-calendar class="w-8 h-8" style="color: #8b5cf6;" />
                     <div>
-                        <p style="font-weight: 600; color: #111827;" class="dark:!text-white">Bilan du mois</p>
+                        <p style="font-weight: 600; color: #111827;" class="dark:!text-white">Synthèse du mois</p>
                         <p style="font-size: 0.75rem; color: #6b7280;" class="dark:!text-gray-400">Mois en cours</p>
                     </div>
                 </a>

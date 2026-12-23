@@ -17,12 +17,12 @@
     @endphp
 
     {{-- Résumé financier --}}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-6">
         <x-filament::section>
             <x-slot name="heading">
                 <div class="flex items-center gap-2">
                     <x-heroicon-o-banknotes class="w-5 h-5 text-warning-600" />
-                    Ventes Cash
+                    Ventes en espèces
                 </div>
             </x-slot>
             <div class="text-xl font-bold text-warning-600">
@@ -33,8 +33,20 @@
         <x-filament::section>
             <x-slot name="heading">
                 <div class="flex items-center gap-2">
+                    <x-heroicon-o-device-phone-mobile class="w-5 h-5 text-primary-600" />
+                    Mobile Money
+                </div>
+            </x-slot>
+            <div class="text-xl font-bold text-primary-600">
+                {{ number_format($report['mobile_income'], 2, ',', ' ') }} {{ $currency }}
+            </div>
+        </x-filament::section>
+
+        <x-filament::section>
+            <x-slot name="heading">
+                <div class="flex items-center gap-2">
                     <x-heroicon-o-credit-card class="w-5 h-5 text-success-600" />
-                    Ventes Bancaires (CB/Virement/Chèque)
+                    Banque (carte, virement, chèque)
                 </div>
             </x-slot>
             <div class="text-xl font-bold text-success-600">
@@ -46,7 +58,7 @@
             <x-slot name="heading">
                 <div class="flex items-center gap-2">
                     <x-heroicon-o-globe-alt class="w-5 h-5 text-info-600" />
-                    Autres (SEPA/PayPal)
+                    Autres (mixte, crédit, épargne…)
                 </div>
             </x-slot>
             <div class="text-xl font-bold text-info-600">
@@ -55,19 +67,23 @@
         </x-filament::section>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-4">
         <x-filament::section>
             <x-slot name="heading">
                 <div class="flex items-center gap-2">
                     <x-heroicon-o-arrow-trending-up class="w-5 h-5 text-success-600" />
-                    Total Recettes (CA)
+                    Total des ventes (TTC)
                 </div>
             </x-slot>
             <div class="text-2xl font-bold text-success-600">
                 {{ number_format($report['total_revenue'], 2, ',', ' ') }} {{ $currency }}
             </div>
             <div class="text-sm text-gray-500 mt-1">
-                Toutes ventes confondues
+                @if($report['credit_notes_count'] > 0)
+                    {{ $report['credit_notes_count'] }} avoir(s) déduit(s) : {{ number_format($report['credit_notes_ttc'], 0, ',', ' ') }} {{ $currency }}
+                @else
+                    Tous modes de paiement confondus
+                @endif
             </div>
         </x-filament::section>
 
@@ -75,7 +91,7 @@
             <x-slot name="heading">
                 <div class="flex items-center gap-2">
                     <x-heroicon-o-arrow-trending-down class="w-5 h-5 text-danger-600" />
-                    Total Dépenses (Achats)
+                    Achats (TTC)
                 </div>
             </x-slot>
             <div class="text-2xl font-bold text-danger-600">
@@ -89,15 +105,30 @@
         <x-filament::section>
             <x-slot name="heading">
                 <div class="flex items-center gap-2">
+                    <x-heroicon-o-wallet class="w-5 h-5 text-danger-600" />
+                    Dépenses
+                </div>
+            </x-slot>
+            <div class="text-2xl font-bold text-danger-600">
+                {{ number_format($report['other_expenses'], 2, ',', ' ') }} {{ $currency }}
+            </div>
+            <div class="text-sm text-gray-500 mt-1">
+                Loyer, transport, salaires…
+            </div>
+        </x-filament::section>
+
+        <x-filament::section>
+            <x-slot name="heading">
+                <div class="flex items-center gap-2">
                     <x-heroicon-o-calculator class="w-5 h-5" />
-                    Résultat Brut
+                    Solde de la période (TTC)
                 </div>
             </x-slot>
             <div class="text-2xl font-bold {{ $report['balance'] >= 0 ? 'text-success-600' : 'text-danger-600' }}">
                 {{ number_format($report['balance'], 2, ',', ' ') }} {{ $currency }}
             </div>
             <div class="text-sm text-gray-500 mt-1">
-                Recettes - Dépenses
+                Ventes − achats − dépenses
             </div>
         </x-filament::section>
     </div>
@@ -205,7 +236,7 @@
         <div class="prose prose-sm max-w-none text-gray-600">
             <p>Ce rapport utilise les données réelles de TVA enregistrées sur chaque vente et achat.</p>
             <ul>
-                <li><strong>TVA Collectée</strong> : Montant total de TVA facturée à vos clients (ventes complétées)</li>
+                <li><strong>TVA Collectée</strong> : Montant total de TVA facturée à vos clients (ventes complétées), avoirs déduits</li>
                 <li><strong>TVA Déductible</strong> : Montant total de TVA payée à vos fournisseurs (achats complétés)</li>
                 <li><strong>TVA à reverser</strong> : Différence à déclarer et payer à l'administration fiscale</li>
                 <li><strong>Crédit de TVA</strong> : Différence négative, reportable ou remboursable</li>

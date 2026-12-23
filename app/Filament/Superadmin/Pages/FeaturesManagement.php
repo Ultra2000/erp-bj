@@ -181,7 +181,7 @@ class FeaturesManagement extends Page implements HasForms
             ],
             'accounting_reports' => [
                 'label' => 'Rapports Comptables',
-                'description' => 'Bilans et rapports',
+                'description' => 'Rapports et TVA',
                 'icon' => 'heroicon-o-chart-bar',
                 'category' => 'accounting',
             ],

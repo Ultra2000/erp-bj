@@ -332,6 +332,54 @@ class Sale extends Model
         }
     }
 
+    /** Libellés des modes de paiement, tous codes confondus (caisse et facturation). */
+    public static function paymentMethodLabel(?string $method): string
+    {
+        return match ($method) {
+            'cash' => 'Espèces',
+            'card' => 'Carte bancaire',
+            'mobile', 'mobile_money' => 'Mobile Money',
+            'transfer', 'bank_transfer' => 'Virement',
+            'check' => 'Chèque',
+            'mixed' => 'Mixte',
+            'credit' => 'Crédit',
+            'savings' => 'Épargne',
+            'sepa_debit' => 'Prélèvement',
+            'paypal' => 'PayPal',
+            'other' => 'Autre',
+            null, '' => 'Non précisé',
+            default => ucfirst($method),
+        };
+    }
+
+    public function isCreditNote(): bool
+    {
+        return $this->type === 'credit_note';
+    }
+
+    /** +1 pour une facture, -1 pour un avoir (les avoirs sont stockés en positif). */
+    public function reportSign(): int
+    {
+        return $this->isCreditNote() ? -1 : 1;
+    }
+
+    /** Condition SQL « cette ligne est un avoir ». */
+    public static function isCreditNoteSql(): string
+    {
+        return "COALESCE(sales.type, 'invoice') = 'credit_note'";
+    }
+
+    /**
+     * Expression SQL à additionner dans un rapport : un avoir compte en négatif,
+     * quel que soit le signe avec lequel il a été enregistré.
+     *
+     * @param string $expression expression SQL écrite dans le code (jamais une saisie)
+     */
+    public static function signedSql(string $expression): string
+    {
+        return 'CASE WHEN ' . self::isCreditNoteSql() . " THEN -ABS(COALESCE({$expression}, 0)) ELSE COALESCE({$expression}, 0) END";
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
