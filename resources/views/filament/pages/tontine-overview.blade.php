@@ -44,7 +44,7 @@
             <div class="mt-1 space-y-0.5 text-sm">
                 <div class="flex justify-between"><span class="text-emerald-600">Dépôts</span><span class="font-bold">+ {{ $fmt($deposits_month) }}</span></div>
                 <div class="flex justify-between"><span class="text-red-600">Retraits</span><span class="font-bold">- {{ $fmt($withdrawals_month) }}</span></div>
-                <div class="flex justify-between"><span class="text-amber-600">Utilisés (achats)</span><span class="font-bold">- {{ $fmt($used_month) }}</span></div>
+                <div class="flex justify-between"><span class="text-amber-600">Utilisés (achats)</span><span class="font-bold">{{ $used_month < 0 ? '+' : '-' }} {{ $fmt(abs($used_month)) }}</span></div>
             </div>
         </x-filament::section>
     </div>

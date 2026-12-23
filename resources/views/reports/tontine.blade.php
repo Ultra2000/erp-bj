@@ -61,7 +61,7 @@
     <td><div class="card mv"><div class="label">Mouvements — {{ $month }}</div>
         <div class="row in">Dépôts : + {{ $fmt($deposits_month) }}</div>
         <div class="row out">Retraits : - {{ $fmt($withdrawals_month) }}</div>
-        <div class="row out">Utilisés : - {{ $fmt($used_month) }}</div>
+        <div class="row out">Utilisés : {{ $used_month < 0 ? '+' : '-' }} {{ $fmt(abs($used_month)) }}</div>
     </div></td>
 </tr></table>
 

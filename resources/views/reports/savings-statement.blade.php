@@ -61,7 +61,7 @@
             <td style="width:20%;"><div class="lbl">Solde d'ouverture</div><div class="val">{{ $fmt($opening) }}</div></td>
             <td style="width:20%;"><div class="lbl">Dépôts</div><div class="val pos">+ {{ $fmt($deposits) }}</div></td>
             <td style="width:20%;"><div class="lbl">Retraits</div><div class="val neg">- {{ $fmt($withdrawals) }}</div></td>
-            <td style="width:20%;"><div class="lbl">Utilisés (achats)</div><div class="val neg">- {{ $fmt($purchases) }}</div></td>
+            <td style="width:20%;"><div class="lbl">Utilisés (achats)</div><div class="val neg">{{ $purchases < 0 ? '+' : '-' }} {{ $fmt(abs($purchases)) }}</div></td>
             <td style="width:20%;"><div class="lbl">Solde de clôture</div><div class="val">{{ $fmt($closing) }}</div></td>
         </tr>
     </table>

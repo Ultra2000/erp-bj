@@ -51,7 +51,7 @@
         <tr>
             <td style="width:34%;"><div class="lbl">Dépôts</div><div class="val pos">+ {{ $fmt($deposits) }}</div></td>
             <td style="width:33%;"><div class="lbl">Retraits</div><div class="val neg">- {{ $fmt($withdrawals) }}</div></td>
-            <td style="width:33%;"><div class="lbl">Utilisés (achats)</div><div class="val neg">- {{ $fmt($purchases) }}</div></td>
+            <td style="width:33%;"><div class="lbl">Utilisés (achats)</div><div class="val neg">{{ $purchases < 0 ? '+' : '-' }} {{ $fmt(abs($purchases)) }}</div></td>
         </tr>
     </table>
 

@@ -122,6 +122,12 @@ class Customer extends Model
         return $this->recordSavings('purchase', -abs($amount), $meta);
     }
 
+    /** Remet sur le solde une épargne dépensée pour une vente finalement annulée. */
+    public function refundSavings(int $amount, array $meta = []): SavingsTransaction
+    {
+        return $this->recordSavings('refund', abs($amount), $meta);
+    }
+
     /**
      * Écriture d'ajustement (correction / contre-passation). Montant signé :
      * positif pour recréditer, négatif pour débiter.

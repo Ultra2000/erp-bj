@@ -131,7 +131,7 @@ it("accepte un avoir sans caisse ouverte et refuse une caisse d'une autre entrep
 it('ne rend en espèces que ce qui a été payé en espèces', function (string $method, array $extra, float $before, float $after) {
     $session = ($this->open)();
     if (isset($extra['savingsAmount'])) {
-        $this->customer->deposit(3000, ['payment_method' => 'cash']);
+        $this->customer->deposit($extra['savingsAmount'], ['payment_method' => 'cash']);
     }
     $sale = ($this->sell)($session, $method, $extra + ['customerId' => $this->customer->id]);
     expect(($this->expected)($session))->toBe($before);
@@ -139,7 +139,8 @@ it('ne rend en espèces que ce qui a été payé en espèces', function (string 
     ($this->credit)($sale);
     expect(($this->expected)($session))->toBe($after);
     $fresh = $session->fresh();
-    expect((float) $fresh->total_card)->toBe(0.0)->and((float) $fresh->total_mobile)->toBe(0.0);
+    expect((float) $fresh->total_card)->toBe(0.0)->and((float) $fresh->total_mobile)->toBe(0.0)
+        ->and((float) $fresh->total_other)->toBe(0.0)->and((float) $fresh->total_sales)->toBe(0.0);
 })->with([
     'mobile money' => ['mobile', [], 20000.0, 20000.0],
     'mixte' => ['mixed', ['paymentDetails' => ['cash' => 1500, 'card' => 0, 'mobile' => 2500]], 21500.0, 20000.0],
@@ -147,6 +148,7 @@ it('ne rend en espèces que ce qui a été payé en espèces', function (string 
     'acompte de 1 000' => ['cash', ['amountPaid' => 1000.0], 21000.0, 20000.0],
     'crédit total' => ['cash', ['amountPaid' => 0.0], 20000.0, 20000.0],
     'épargne 3 000 + espèces 1 000' => ['cash', ['savingsAmount' => 3000], 21000.0, 20000.0],
+    'tout en épargne' => ['cash', ['savingsAmount' => 4000], 20000.0, 20000.0],
 ]);
 
 it('ne modifie pas une caisse clôturée quand la facture est réglée plus tard', function () {

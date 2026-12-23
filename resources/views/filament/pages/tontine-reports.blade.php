@@ -32,7 +32,7 @@
         </x-filament::section>
         <x-filament::section>
             <div class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Utilisés (achats)</div>
-            <div class="mt-1 text-2xl font-black text-amber-600 dark:text-amber-400">- {{ $fmt($used) }}</div>
+            <div class="mt-1 text-2xl font-black text-amber-600 dark:text-amber-400">{{ $used < 0 ? '+' : '-' }} {{ $fmt(abs($used)) }}</div>
         </x-filament::section>
         <x-filament::section>
             <div class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">Frais de tenue</div>

@@ -86,8 +86,7 @@ class TontineReportController extends Controller
             'closing' => $closing,
             'deposits' => $sumType('deposit'),
             'withdrawals' => $sumType('withdrawal'),
-            'purchases' => $sumType('purchase'),
-            'refunds' => $sumType('refund'),
+            'purchases' => $sumType('purchase') - $sumType('refund'), // net des avoirs
             'start' => $start,
             'end' => $end,
             'currency' => $company->currency ?? 'FCFA',
@@ -142,7 +141,7 @@ class TontineReportController extends Controller
             'typeLabel' => $type ? (SavingsTransaction::TYPES[$type] ?? $type) : null,
             'deposits' => $sumType('deposit'),
             'withdrawals' => $sumType('withdrawal'),
-            'purchases' => $sumType('purchase'),
+            'purchases' => $sumType('purchase') - $sumType('refund'), // net des avoirs
             'count' => $movements->count(),
             'currency' => $companyModel->currency ?? 'FCFA',
             'generatedAt' => now(),

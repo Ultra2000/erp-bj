@@ -210,7 +210,7 @@
                     const result = await this.$wire.cancelSale(sale.id);
                     if (result.success) {
                         await this.loadSales();
-                        alert('Vente annulée');
+                        alert(result.message || 'Vente annulée');
                     } else {
                         alert(result.message || 'Erreur');
                     }

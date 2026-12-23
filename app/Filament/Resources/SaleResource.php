@@ -1202,7 +1202,12 @@ class SaleResource extends Resource
                     ->modalDescription(function (Sale $record) {
                         $company = \Filament\Facades\Filament::getTenant();
                         $desc = 'Voulez-vous vraiment générer un avoir pour cette facture ? Cela créera une nouvelle facture négative et réintégrera le stock.';
-                        
+
+                        $savings = array_sum(\App\Support\SaleRefund::savingsToRestore($record));
+                        if ($savings > 0) {
+                            $desc .= ' ' . number_format($savings, 0, ',', ' ') . ' FCFA seront remis sur l\'épargne du client.';
+                        }
+
                         if ($company?->emcef_enabled) {
                             if ($record->emcef_status !== 'certified' || empty($record->emcef_code_mecef)) {
                                 return $desc . "\n\n⚠️ La facture d'origine n'est pas certifiée e-MCeF : l'avoir sera créé en interne mais ne sera pas transmis à la DGI.";
@@ -1295,6 +1300,16 @@ class SaleResource extends Resource
                             ? ($data['refund_session_id'] ?? null)
                             : \App\Support\SaleRefund::defaultSessionId($record, auth()->id());
                         \App\Support\SaleRefund::record($record, $creditNote, $refundSessionId ? (int) $refundSessionId : null);
+
+                        // 2.d Épargne utilisée pour payer : remise sur le solde du client
+                        $restored = \App\Support\SaleRefund::restoreSavings($record, $creditNote->invoice_number, 'Avoir sur la facture ' . $record->invoice_number);
+                        if ($restored > 0) {
+                            \Filament\Notifications\Notification::make()
+                                ->title('Épargne remise au client')
+                                ->body(number_format($restored, 0, ',', ' ') . ' FCFA ont été remis sur son solde d\'épargne.')
+                                ->success()
+                                ->send();
+                        }
 
                         // 3. Certifier automatiquement l'avoir uniquement si la facture
                         //    d'origine est certifiée (référence DGI disponible).

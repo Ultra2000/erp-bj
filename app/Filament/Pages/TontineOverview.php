@@ -192,7 +192,7 @@ class TontineOverview extends Page
             'average' => $savers > 0 ? (int) round($total / $savers) : 0,
             'deposits_month' => $sumByType('deposit'),
             'withdrawals_month' => $sumByType('withdrawal'),
-            'used_month' => $sumByType('purchase'),
+            'used_month' => $sumByType('purchase') - $sumByType('refund'), // net des avoirs
             'topSavers' => $topSavers,
             'topTontiniers' => $topTontiniers,
             'total_fees' => $totalFees,

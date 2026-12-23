@@ -142,7 +142,7 @@ class TontineReports extends Page
             'deposited_nb' => $cnt('deposit'),
             'withdrawn' => $sum('withdrawal'),
             'withdrawn_nb' => $cnt('withdrawal'),
-            'used' => $sum('purchase'),
+            'used' => $sum('purchase') - $sum('refund'), // net des avoirs
             'fees' => $sum('fee'),
             'fees_nb' => $cnt('fee'),
             'total_ops' => $byType->sum('nb'),

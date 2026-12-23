@@ -53,6 +53,10 @@ class SalesHistory extends Page
             return ['success' => false, 'message' => 'Vente déjà annulée'];
         }
 
+        if (\App\Support\SaleRefund::alreadyRefunded($sale)) {
+            return ['success' => false, 'message' => 'Un avoir a déjà remboursé cette vente : elle ne peut plus être annulée.'];
+        }
+
         // Remettre le stock
         foreach ($sale->items as $item) {
             $item->product->increment('stock', $item->quantity);
@@ -60,10 +64,15 @@ class SalesHistory extends Page
 
         $sale->update(['status' => 'cancelled']);
 
-        // L'argent rendu sort de la caisse
-        \App\Support\SaleRefund::afterCancellation($sale);
+        // L'argent rendu sort de la caisse, l'épargne utilisée revient au client
+        $restored = \App\Support\SaleRefund::afterCancellation($sale);
 
-        return ['success' => true, 'message' => 'Vente annulée'];
+        return [
+            'success' => true,
+            'message' => 'Vente annulée' . ($restored > 0
+                ? '. ' . number_format($restored, 0, ',', ' ') . ' FCFA remis sur l\'épargne du client.'
+                : ''),
+        ];
     }
 
     /**

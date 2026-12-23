@@ -3,8 +3,11 @@
 namespace App\Support;
 
 use App\Models\CashSession;
+use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Sale;
+use App\Models\SavingsTransaction;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Remboursement du client quand une vente est annulée par un avoir.
@@ -40,8 +43,9 @@ class SaleRefund
     }
 
     /**
-     * Argent réellement versé par le client, à rendre en cas d'avoir.
-     * L'épargne n'est pas de l'argent remis au comptoir : elle est exclue.
+     * Ce que le client a réellement réglé, à rendre par le même moyen en cas
+     * d'avoir. L'épargne (« savings ») ne concerne pas les espèces du tiroir :
+     * voir restoreSavings().
      *
      * @return array<string, float> moyen => montant
      */
@@ -69,7 +73,6 @@ class SaleRefund
                 $lines[$method] = ($lines[$method] ?? 0) + $amount;
             }
         }
-        unset($lines['savings']);
 
         return array_filter($lines, fn (float $amount) => $amount > 0);
     }
@@ -120,7 +123,7 @@ class SaleRefund
                 'amount' => -$amount,
                 'payment_method' => $method,
                 'payment_date' => now(),
-                'account_number' => Payment::ACCOUNTS[$method] ?? '512000',
+                'account_number' => $method === 'savings' ? '419000' : (Payment::ACCOUNTS[$method] ?? '512000'),
                 'cash_session_id' => $session?->id,
                 'created_by' => auth()->id(),
                 'notes' => 'Remboursement de la facture ' . $sale->invoice_number,
@@ -135,19 +138,74 @@ class SaleRefund
     /**
      * Vente annulée depuis la caisse. Session encore ouverte : la vente en est
      * simplement retirée. Session clôturée : elle ne bouge plus, et l'argent
-     * rendu sort de la caisse ouverte.
+     * rendu sort de la caisse ouverte. L'épargne utilisée revient au client.
+     *
+     * @return int montant remis sur l'épargne
      */
-    public static function afterCancellation(Sale $sale): void
+    public static function afterCancellation(Sale $sale): int
     {
+        $restored = self::restoreSavings($sale, $sale->invoice_number, 'Annulation de la vente ' . $sale->invoice_number);
         $session = CashSession::withoutGlobalScopes()->find($sale->cash_session_id);
 
         if ($session && ! $session->isOpen()) {
             self::record($sale, $sale, self::defaultSessionId($sale, auth()->id()));
 
-            return;
+            return $restored;
         }
 
         $session?->recalculate();
+
+        return $restored;
+    }
+
+    /** Un avoir, ou une vente qui en a déjà un, a déjà été remboursé. */
+    public static function alreadyRefunded(Sale $sale): bool
+    {
+        return $sale->isCreditNote() || $sale->hasCreditNote();
+    }
+
+    /**
+     * Épargne dépensée pour cette vente et pas encore rendue.
+     *
+     * @return array<int, int> id du client => montant
+     */
+    public static function savingsToRestore(Sale $sale): array
+    {
+        return SavingsTransaction::withoutGlobalScopes()
+            ->where('sale_id', $sale->id)
+            ->whereIn('type', ['purchase', 'refund'])
+            ->selectRaw('customer_id, SUM(amount) as net')
+            ->groupBy('customer_id')
+            ->pluck('net', 'customer_id')
+            ->map(fn ($net) => -(int) $net)
+            ->filter(fn (int $amount) => $amount > 0)
+            ->all();
+    }
+
+    /**
+     * Remet sur le solde du client l'épargne utilisée pour payer la vente.
+     * Sans effet si elle a déjà été rendue.
+     *
+     * @return int montant remis
+     */
+    public static function restoreSavings(Sale $sale, string $reference, string $notes): int
+    {
+        return DB::transaction(function () use ($sale, $reference, $notes) {
+            // Verrou : deux demandes simultanées ne rendent pas l'épargne deux fois
+            Sale::withoutGlobalScopes()->whereKey($sale->id)->lockForUpdate()->first();
+
+            $restored = 0;
+            foreach (self::savingsToRestore($sale) as $customerId => $amount) {
+                $customer = Customer::withoutGlobalScopes()->find($customerId);
+                if (! $customer) {
+                    continue;
+                }
+                $customer->refundSavings($amount, ['sale_id' => $sale->id, 'reference' => $reference, 'notes' => $notes]);
+                $restored += $amount;
+            }
+
+            return $restored;
+        });
     }
 
     private static function openSessions(int $companyId)

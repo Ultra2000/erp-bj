@@ -171,6 +171,20 @@ class CashSession extends Model
             $this->total_sales -= abs((float) $note->total);
         }
 
+        // Vente à crédit annulée par un avoir : la part jamais payée n'est plus
+        // une vente (la part payée est déjà déduite par le remboursement).
+        $creditedIds = Sale::withoutGlobalScopes()
+            ->where('type', 'credit_note')
+            ->whereNull('cash_session_id')
+            ->whereIn('parent_id', $sales->keys())
+            ->when($this->closed_at, fn ($q) => $q->where('created_at', '<=', $this->closed_at))
+            ->pluck('parent_id')
+            ->unique();
+
+        foreach ($creditedIds as $id) {
+            $this->total_sales -= max(0, (float) $sales[$id]->total - (float) $sales[$id]->amount_paid);
+        }
+
         $this->total_cash = $totals['cash'];
         $this->total_card = $totals['card'];
         $this->total_mobile = $totals['mobile'];

@@ -47,7 +47,7 @@
     <table class="summary"><tr>
         <td style="width:25%;"><div class="lbl">Dépôts collectés</div><div class="val pos">+ {{ $fmt($deposited) }}</div><div class="muted" style="font-size:8px;">{{ $deposited_nb }} dépôt(s)</div></td>
         <td style="width:25%;"><div class="lbl">Retraits</div><div class="val neg">- {{ $fmt($withdrawn) }}</div><div class="muted" style="font-size:8px;">{{ $withdrawn_nb }} retrait(s)</div></td>
-        <td style="width:25%;"><div class="lbl">Utilisés (achats)</div><div class="val neg">- {{ $fmt($used) }}</div></td>
+        <td style="width:25%;"><div class="lbl">Utilisés (achats)</div><div class="val neg">{{ $used < 0 ? '+' : '-' }} {{ $fmt(abs($used)) }}</div></td>
         <td style="width:25%;"><div class="lbl">Frais de tenue</div><div class="val">{{ $fmt($fees) }}</div><div class="muted" style="font-size:8px;">{{ $fees_nb }} compte(s)</div></td>
     </tr></table>
 

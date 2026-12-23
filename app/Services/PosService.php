@@ -786,6 +786,10 @@ class PosService
             return ['success' => false, 'message' => 'Vente déjà annulée'];
         }
 
+        if (SaleRefund::alreadyRefunded($sale)) {
+            return ['success' => false, 'message' => 'Un avoir a déjà remboursé cette vente : elle ne peut plus être annulée.'];
+        }
+
         DB::transaction(function () use ($sale) {
             $warehouse = $sale->warehouse ?? Warehouse::getDefault($sale->company_id);
 
@@ -808,9 +812,9 @@ class PosService
             $sale->update(['status' => 'cancelled']);
         });
 
-        SaleRefund::afterCancellation($sale);
+        $restored = SaleRefund::afterCancellation($sale);
 
-        return ['success' => true];
+        return ['success' => true, 'savings_restored' => $restored];
     }
 
     // ──────────────────────────────────────────────
