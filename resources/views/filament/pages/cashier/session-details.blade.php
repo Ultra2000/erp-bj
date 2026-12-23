@@ -77,6 +77,13 @@
             <span class="font-medium">{{ number_format($session->total_other, 0, ',', ' ') }} FCFA</span>
         </div>
         @endif
+        @php $refunded = abs((float) $session->getRefundPayments()->sum('amount')); @endphp
+        @if($refunded > 0)
+        <div class="flex justify-between text-xs text-gray-400">
+            <span>Rendu aux clients (avoirs) — déjà déduit ci-dessus</span>
+            <span>-{{ number_format($refunded, 0, ',', ' ') }} FCFA</span>
+        </div>
+        @endif
         @if(($session->total_savings ?? 0) != 0)
         <div class="flex justify-between text-xs text-gray-400">
             <span>Épargne / tontine (espèces) — hors caisse, pour info</span>

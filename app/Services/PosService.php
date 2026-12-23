@@ -10,6 +10,7 @@ use App\Models\CashSession;
 use App\Models\Company;
 use App\Models\Warehouse;
 use App\Models\Payment;
+use App\Support\SaleRefund;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -807,9 +808,7 @@ class PosService
             $sale->update(['status' => 'cancelled']);
         });
 
-        if ($sale->cash_session_id) {
-            CashSession::find($sale->cash_session_id)?->recalculate();
-        }
+        SaleRefund::afterCancellation($sale);
 
         return ['success' => true];
     }

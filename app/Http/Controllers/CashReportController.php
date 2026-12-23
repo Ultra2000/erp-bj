@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashSession;
-use App\Models\Payment;
 use App\Models\Sale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,25 +48,22 @@ class CashReportController extends Controller
         // Récupérer les ventes détaillées
         $sales = Sale::withoutGlobalScopes()
             ->with(['items.product', 'customer'])
-            ->where('cash_session_id', $session->id)
-            ->where('status', 'completed')
+            ->countedIn($session)
             ->orderBy('created_at', 'desc')
             ->get();
 
         // Encaissements (paiements sur factures d'autres sessions)
         $collectionPayments = $session->getCollectionPayments($sales->pluck('id')->toArray());
-        $collectionPaymentsWithSale = $collectionPayments->load('payable');
+        $collectionPaymentsWithSale = $collectionPayments;
 
         // Statistiques par mode de paiement (depuis la table payments pour tout inclure)
-        $allPayments = Payment::withoutGlobalScopes()
-            ->where('cash_session_id', $session->id)
-            ->get();
+        $allPayments = $session->getCountedPayments();
 
         $totalSalesAmount = floatval($session->total_sales);
 
         $getPaymentStat = function ($method) use ($allPayments, $totalSalesAmount) {
             $methodPayments = $allPayments->where('payment_method', $method);
-            $count = $methodPayments->count();
+            $count = $methodPayments->where('amount', '>', 0)->count();
             $total = floatval($methodPayments->sum('amount'));
             $percentage = $totalSalesAmount > 0 ? ($total / $totalSalesAmount) * 100 : 0;
             return [
@@ -83,6 +79,7 @@ class CashReportController extends Controller
             ->join('products', 'sale_items.product_id', '=', 'products.id')
             ->where('sales.cash_session_id', $session->id)
             ->where('sales.status', 'completed')
+            ->whereRaw('NOT (' . Sale::isCreditNoteSql() . ')')
             ->select(
                 'products.name',
                 DB::raw('SUM(sale_items.quantity) as total_quantity'),
@@ -98,8 +95,7 @@ class CashReportController extends Controller
 
         // Ventes par heure
         $salesByHour = Sale::withoutGlobalScopes()
-            ->where('cash_session_id', $session->id)
-            ->where('status', 'completed')
+            ->countedIn($session)
             ->select(
                 DB::raw("$hourSql as hour"),
                 DB::raw('COUNT(*) as count'),
@@ -158,6 +154,7 @@ class CashReportController extends Controller
                     'created_at' => $sale->created_at->toISOString(),
                 ];
             }),
+            'refunds_total' => abs((float) $session->getRefundPayments()->sum('amount')),
             'collections' => $collectionPaymentsWithSale->map(function ($payment) {
                 $sale = $payment->payable;
                 return [
@@ -193,23 +190,19 @@ class CashReportController extends Controller
         // Récupérer les ventes
         $sales = Sale::withoutGlobalScopes()
             ->with(['items.product'])
-            ->where('cash_session_id', $session->id)
-            ->where('status', 'completed')
+            ->countedIn($session)
             ->orderBy('created_at')
             ->get();
 
         // Encaissements
         $collectionPayments = $session->getCollectionPayments($sales->pluck('id')->toArray());
-        $collectionPayments->load(['payable.customer']);
 
         // Stats par paiement (depuis payments pour inclure encaissements)
-        $allPayments = Payment::withoutGlobalScopes()
-            ->where('cash_session_id', $session->id)
-            ->get();
+        $allPayments = $session->getCountedPayments();
         $paymentStats = $allPayments->groupBy('payment_method')->map(function ($group, $method) {
             return (object) [
                 'payment_method' => $method,
-                'count' => $group->count(),
+                'count' => $group->where('amount', '>', 0)->count(),
                 'total' => $group->sum('amount'),
             ];
         });
@@ -220,6 +213,7 @@ class CashReportController extends Controller
             ->join('products', 'sale_items.product_id', '=', 'products.id')
             ->where('sales.cash_session_id', $session->id)
             ->where('sales.status', 'completed')
+            ->whereRaw('NOT (' . Sale::isCreditNoteSql() . ')')
             ->select(
                 'products.name',
                 DB::raw('SUM(sale_items.quantity) as total_quantity'),
@@ -236,6 +230,7 @@ class CashReportController extends Controller
             'session' => $session,
             'sales' => $sales,
             'collections' => $collectionPayments,
+            'refunds' => $session->getRefundPayments(),
             'paymentStats' => $paymentStats,
             'topProducts' => $topProducts,
             'company' => $company,
@@ -267,14 +262,14 @@ class CashReportController extends Controller
         // Récupérer les ventes avec détails
         $sales = Sale::withoutGlobalScopes()
             ->with(['items.product'])
-            ->where('cash_session_id', $session->id)
-            ->where('status', 'completed')
+            ->countedIn($session)
             ->orderBy('created_at')
             ->get();
 
         // Encaissements
         $collectionPayments = $session->getCollectionPayments($sales->pluck('id')->toArray());
-        $collectionPayments->load(['payable.customer']);
+
+        $refunds = $session->getRefundPayments();
 
         // Créer le CSV
         $filename = 'rapport-caisse-' . \App\Support\DateHelper::fmt($session->opened_at, 'Y-m-d') . '.csv';
@@ -284,7 +279,7 @@ class CashReportController extends Controller
             'Content-Disposition' => "attachment; filename=\"$filename\"",
         ];
 
-        $callback = function () use ($session, $sales, $collectionPayments) {
+        $callback = function () use ($session, $sales, $collectionPayments, $refunds) {
             $file = fopen('php://output', 'w');
             
             // BOM UTF-8 pour Excel
@@ -303,6 +298,9 @@ class CashReportController extends Controller
             fputcsv($file, ['Fond de caisse', number_format($session->opening_amount, 2, ',', ' ') . ' FCFA'], ';');
             fputcsv($file, ['Total ventes', number_format($session->total_sales, 2, ',', ' ') . ' FCFA'], ';');
             fputcsv($file, ['Ventes espèces', number_format($session->total_cash, 2, ',', ' ') . ' FCFA'], ';');
+            if ($refunds->isNotEmpty()) {
+                fputcsv($file, ['dont espèces rendues (avoirs)', number_format($refunds->where('payment_method', 'cash')->sum('amount'), 2, ',', ' ') . ' FCFA'], ';');
+            }
             fputcsv($file, ['Ventes carte', number_format($session->total_card, 2, ',', ' ') . ' FCFA'], ';');
             fputcsv($file, ['Ventes mobile', number_format($session->total_mobile, 2, ',', ' ') . ' FCFA'], ';');
             fputcsv($file, ['Attendu en caisse', number_format($session->expected_amount, 2, ',', ' ') . ' FCFA'], ';');
@@ -362,6 +360,22 @@ class CashReportController extends Controller
                     ], ';');
                 }
                 fputcsv($file, ['', '', '', 'Total encaissements:', number_format($collectionPayments->sum('amount'), 2, ',', ' ') . ' FCFA'], ';');
+            }
+
+            // Remboursements
+            if ($refunds->isNotEmpty()) {
+                fputcsv($file, [''], ';');
+                fputcsv($file, ['REMBOURSEMENTS (AVOIRS)'], ';');
+                fputcsv($file, ['N° Avoir', 'Client', 'Heure', 'Mode paiement', 'Montant'], ';');
+                foreach ($refunds as $payment) {
+                    fputcsv($file, [
+                        $payment->payable?->invoice_number ?? '-',
+                        $payment->payable?->customer?->name ?? 'Client comptoir',
+                        \App\Support\DateHelper::fmt($payment->created_at, 'H:i'),
+                        Sale::paymentMethodLabel($payment->payment_method),
+                        number_format($payment->amount, 2, ',', ' ') . ' FCFA',
+                    ], ';');
+                }
             }
 
             fclose($file);

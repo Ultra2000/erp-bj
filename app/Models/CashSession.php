@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Traits\BelongsToCompany;
+use App\Support\SaleRefund;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -113,60 +114,67 @@ class CashSession extends Model
     }
 
     /**
-     * Recalcule les totaux de la session (ventes + encaissements)
+     * Recalcule les totaux de la session : argent réellement encaissé pendant
+     * la session (ventes et factures réglées), moins l'argent rendu (avoirs).
      */
     public function recalculate(): self
     {
-        $sales = Sale::withoutGlobalScopes()
+        $sales = Sale::withoutGlobalScopes()->countedIn($this)->get()->keyBy('id');
+        $creditNotes = Sale::withoutGlobalScopes()
             ->where('cash_session_id', $this->id)
             ->where('status', 'completed')
+            ->where('type', 'credit_note')
             ->get();
 
-        $sessionSaleIds = $sales->pluck('id')->toArray();
+        $totals = ['cash' => 0.0, 'card' => 0.0, 'mobile' => 0.0, 'other' => 0.0];
+        $add = function (array $lines, int $sign = 1) use (&$totals) {
+            foreach ($lines as $method => $amount) {
+                $totals[array_key_exists($method, $totals) ? $method : 'other'] += $sign * $amount;
+            }
+        };
 
-        $collectionPayments = $this->getCollectionPayments($sessionSaleIds);
+        // Paiements passés dans CETTE session. Un règlement fait plus tard, dans
+        // une autre session, ne doit pas modifier celle-ci.
+        $payments = $this->getCountedPayments();
 
-        $this->sales_count = $sales->count() + $collectionPayments->unique('payable_id')->count();
-        $this->total_sales = $sales->sum('total') + $collectionPayments->sum('amount');
+        foreach ($payments as $payment) {
+            $add(SaleRefund::split($payment->payment_method, (float) $payment->amount, $sales->get($payment->payable_id)?->payment_details));
+        }
 
-        $totalCash = 0;
-        $totalCard = 0;
-        $totalMobile = 0;
-        $totalOther = 0;
+        // Ventes anciennes, sans paiement rattaché à une session
+        $tracked = Payment::withoutGlobalScopes()
+            ->where('payable_type', Sale::class)
+            ->whereIn('payable_id', $sales->keys())
+            ->whereNotNull('cash_session_id')
+            ->pluck('payable_id')
+            ->flip();
 
         foreach ($sales as $sale) {
-            $saleAmount = floatval($sale->amount_paid ?? $sale->total);
-
-            if ($sale->payment_method === 'mixed' && $sale->payment_details) {
-                $details = is_array($sale->payment_details) ? $sale->payment_details : json_decode($sale->payment_details, true);
-                $totalCash += floatval($details['cash'] ?? 0);
-                $totalCard += floatval($details['card'] ?? 0);
-                $totalMobile += floatval($details['mobile'] ?? 0);
-            } elseif ($sale->payment_method === 'cash') {
-                $totalCash += $saleAmount;
-            } elseif ($sale->payment_method === 'card') {
-                $totalCard += $saleAmount;
-            } elseif ($sale->payment_method === 'mobile') {
-                $totalMobile += $saleAmount;
-            } else {
-                $totalOther += $saleAmount;
+            if (! $tracked->has($sale->id)) {
+                $add(SaleRefund::split($sale->payment_method, (float) ($sale->amount_paid ?? $sale->total), $sale->payment_details));
             }
         }
 
-        foreach ($collectionPayments as $payment) {
-            $amount = floatval($payment->amount);
-            match ($payment->payment_method) {
-                'cash' => $totalCash += $amount,
-                'card' => $totalCard += $amount,
-                'mobile' => $totalMobile += $amount,
-                default => $totalOther += $amount,
-            };
+        $collections = $payments->filter(fn (Payment $p) => $p->amount > 0 && ! $sales->has($p->payable_id));
+        $refunds = $payments->filter(fn (Payment $p) => $p->amount < 0);
+
+        $this->sales_count = $sales->count() + $collections->unique('payable_id')->count();
+        $this->total_sales = $sales->sum('total') + $collections->sum('amount') + $refunds->sum('amount');
+
+        // Anciens avoirs (sans paiement de remboursement) faits avant la clôture
+        $legacyNotes = $creditNotes->filter(fn (Sale $note) => $note->parent_id
+            && $sales->has($note->parent_id)
+            && ($this->closed_at === null || $note->created_at <= $this->closed_at));
+
+        foreach ($legacyNotes as $note) {
+            $add(SaleRefund::lines($sales->get($note->parent_id), $this->id), -1);
+            $this->total_sales -= abs((float) $note->total);
         }
 
-        $this->total_cash = $totalCash;
-        $this->total_card = $totalCard;
-        $this->total_mobile = $totalMobile;
-        $this->total_other = $totalOther;
+        $this->total_cash = $totals['cash'];
+        $this->total_card = $totals['card'];
+        $this->total_mobile = $totals['mobile'];
+        $this->total_other = $totals['other'];
 
         // Mouvements d'épargne en espèces rattachés à cette session :
         // dépôts (+) et retraits (-) affectent le tiroir. Les « achats »
@@ -183,9 +191,30 @@ class CashSession extends Model
 
         $this->expected_amount = $this->opening_amount + $this->total_cash;
 
+        // Caisse déjà clôturée : l'écart reste toujours « compté − attendu »
+        if ($this->closed_at !== null && $this->closing_amount !== null) {
+            $this->difference = $this->closing_amount - $this->expected_amount;
+        }
+
         $this->save();
 
         return $this;
+    }
+
+    /**
+     * Paiements de la session, sans ceux de ses ventes annulées avant la clôture.
+     */
+    public function getCountedPayments(): Collection
+    {
+        $own = Sale::withoutGlobalScopes()->where('cash_session_id', $this->id)->pluck('id');
+        $voided = $own->diff(Sale::withoutGlobalScopes()->countedIn($this)->pluck('id'))->flip();
+
+        return Payment::withoutGlobalScopes()
+            ->where('cash_session_id', $this->id)
+            ->where('payable_type', Sale::class)
+            ->get()
+            ->reject(fn (Payment $payment) => $payment->amount > 0 && $voided->has($payment->payable_id))
+            ->values();
     }
 
     /**
@@ -194,23 +223,38 @@ class CashSession extends Model
      */
     public function getCollectionPayments(?array $excludeSaleIds = null): Collection
     {
-        if ($excludeSaleIds === null) {
-            $excludeSaleIds = Sale::withoutGlobalScopes()
-                ->where('cash_session_id', $this->id)
-                ->where('status', 'completed')
-                ->pluck('id')
-                ->toArray();
-        }
+        $own = Sale::withoutGlobalScopes()->where('cash_session_id', $this->id)->pluck('id')->all();
 
-        $query = Payment::withoutGlobalScopes()
+        return $this->withSales(Payment::withoutGlobalScopes()
             ->where('cash_session_id', $this->id)
-            ->where('payable_type', Sale::class);
+            ->where('payable_type', Sale::class)
+            ->where('amount', '>', 0)
+            ->whereNotIn('payable_id', array_merge($own, $excludeSaleIds ?? []))
+            ->get());
+    }
 
-        if (!empty($excludeSaleIds)) {
-            $query->whereNotIn('payable_id', $excludeSaleIds);
-        }
+    /**
+     * Rattache à chaque paiement sa facture ou son avoir. Sans les filtres
+     * globaux : hors du panneau (exports), celui des entrepôts la masquerait.
+     */
+    private function withSales(Collection $payments): Collection
+    {
+        $sales = Sale::withoutGlobalScopes()->with('customer')->findMany($payments->pluck('payable_id')->unique())->keyBy('id');
 
-        return $query->get();
+        return $payments->each(fn (Payment $payment) => $payment->setRelation('payable', $sales->get($payment->payable_id)));
+    }
+
+    /**
+     * Argent rendu aux clients pendant la session (avoirs), en montants négatifs.
+     */
+    public function getRefundPayments(): Collection
+    {
+        return $this->withSales(Payment::withoutGlobalScopes()
+            ->where('cash_session_id', $this->id)
+            ->where('payable_type', Sale::class)
+            ->where('amount', '<', 0)
+            ->orderBy('created_at')
+            ->get());
     }
 
     /**

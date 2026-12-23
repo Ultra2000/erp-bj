@@ -352,6 +352,28 @@ class Sale extends Model
         };
     }
 
+    /** Factures seulement, sans les avoirs. */
+    public function scopeWithoutCreditNotes($query)
+    {
+        return $query->where(fn ($q) => $q->whereNull('sales.type')->orWhere('sales.type', '!=', 'credit_note'));
+    }
+
+    /**
+     * Ventes à compter dans une caisse. Une vente annulée après la clôture y
+     * reste : l'argent était bien dans le tiroir au moment du comptage.
+     */
+    public function scopeCountedIn($query, CashSession $session)
+    {
+        return $query->withoutCreditNotes()
+            ->where('sales.cash_session_id', $session->id)
+            ->where(function ($q) use ($session) {
+                $q->where('sales.status', 'completed');
+                if ($session->closed_at) {
+                    $q->orWhere(fn ($c) => $c->where('sales.status', 'cancelled')->where('sales.updated_at', '>', $session->closed_at));
+                }
+            });
+    }
+
     public function isCreditNote(): bool
     {
         return $this->type === 'credit_note';

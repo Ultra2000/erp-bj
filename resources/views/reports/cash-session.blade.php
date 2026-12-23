@@ -123,7 +123,7 @@
             text-align: center;
         }
         .summary-box {
-            background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+            background-color: #7c3aed; /* pas de dégradé : le moteur PDF ne l'affiche pas */
             color: white;
             padding: 15px;
             border-radius: 8px;
@@ -279,9 +279,16 @@
                                 <div class="info-value">{{ number_format($session->opening_amount, 2, ',', ' ') }} FCFA</div>
                             </div>
                             <div class="info-row">
-                                <div class="info-label">+ Ventes espèces</div>
-                                <div class="info-value">{{ number_format($session->total_cash, 2, ',', ' ') }} FCFA</div>
+                                @php $cashRefunded = isset($refunds) ? (float) $refunds->where('payment_method', 'cash')->sum('amount') : 0; @endphp
+                                <div class="info-label">+ Espèces encaissées</div>
+                                <div class="info-value">{{ number_format($session->total_cash - $cashRefunded, 2, ',', ' ') }} FCFA</div>
                             </div>
+                            @if($cashRefunded < 0)
+                            <div class="info-row">
+                                <div class="info-label">- Rendu aux clients (avoirs)</div>
+                                <div class="info-value">{{ number_format($cashRefunded, 2, ',', ' ') }} FCFA</div>
+                            </div>
+                            @endif
                             <div class="info-row highlight">
                                 <div class="info-label">= Attendu en caisse</div>
                                 <div class="info-value">{{ number_format($session->expected_amount, 2, ',', ' ') }} FCFA</div>
@@ -431,6 +438,34 @@
                         <td colspan="4">Total encaissements</td>
                         <td class="right">{{ number_format($collections->sum('amount'), 2, ',', ' ') }} FCFA</td>
                     </tr>
+                </tbody>
+            </table>
+        </div>
+        @endif
+
+        @if(isset($refunds) && $refunds->count() > 0)
+        <div class="section">
+            <div class="section-title">Remboursements - Avoirs ({{ $refunds->unique('payable_id')->count() }})</div>
+            <table class="sales">
+                <thead>
+                    <tr>
+                        <th>N° Avoir</th>
+                        <th>Client</th>
+                        <th>Heure</th>
+                        <th class="center">Mode</th>
+                        <th class="right">Montant</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($refunds as $payment)
+                    <tr>
+                        <td>{{ $payment->payable?->invoice_number ?? '-' }}</td>
+                        <td>{{ $payment->payable?->customer?->name ?? 'Client comptoir' }}</td>
+                        <td>@dt($payment->created_at, 'H:i')</td>
+                        <td class="center">{{ \App\Models\Sale::paymentMethodLabel($payment->payment_method) }}</td>
+                        <td class="right">{{ number_format($payment->amount, 2, ',', ' ') }} FCFA</td>
+                    </tr>
+                    @endforeach
                 </tbody>
             </table>
         </div>

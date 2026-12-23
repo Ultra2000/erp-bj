@@ -1211,7 +1211,22 @@ class SaleResource extends Resource
                         }
                         return $desc;
                     })
-                    ->action(function (Sale $record) {
+                    ->form([
+                        Forms\Components\Select::make('refund_session_id')
+                            ->label('Caisse qui rend l\'argent au client')
+                            ->options(fn (Sale $record) => \App\Support\SaleRefund::sessionOptions($record->company_id))
+                            ->default(fn (Sale $record) => \App\Support\SaleRefund::defaultSessionId($record, auth()->id()))
+                            ->placeholder('Aucune caisse')
+                            ->helperText(function (Sale $record) {
+                                $amount = number_format(\App\Support\SaleRefund::cashAmount($record), 0, ',', ' ') . ' FCFA';
+
+                                return \App\Support\SaleRefund::sessionOptions($record->company_id) === []
+                                    ? "Aucune caisse n'est ouverte : les {$amount} en espèces ne seront déduits d'aucune caisse."
+                                    : "{$amount} en espèces seront déduits du montant attendu dans cette caisse.";
+                            })
+                            ->visible(fn (Sale $record) => \App\Support\SaleRefund::cashAmount($record) > 0),
+                    ])
+                    ->action(function (Sale $record, array $data) {
                         $company = \Filament\Facades\Filament::getTenant();
 
                         // On ne certifie l'avoir e-MCeF que si la facture d'origine est
@@ -1242,6 +1257,9 @@ class SaleResource extends Resource
                         ]);
                         $creditNote->type = 'credit_note';
                         $creditNote->parent_id = $record->id;
+                        // L'avoir n'est pas une vente de la caisse : c'est le remboursement
+                        // (étape 2.c) qui est rattaché à la caisse qui rend l'argent.
+                        $creditNote->cash_session_id = null;
                         $creditNote->status = 'completed';
                         $creditNote->notes = "Avoir annulant la facture n°{$record->invoice_number}";
                         $creditNote->total = -abs($record->total);
@@ -1271,6 +1289,12 @@ class SaleResource extends Resource
                         $record->saveQuietly();
                         $creditNote->payment_status = 'cancelled';
                         $creditNote->saveQuietly();
+
+                        // 2.c Argent rendu au client, sorti de la caisse choisie
+                        $refundSessionId = \App\Support\SaleRefund::cashAmount($record) > 0
+                            ? ($data['refund_session_id'] ?? null)
+                            : \App\Support\SaleRefund::defaultSessionId($record, auth()->id());
+                        \App\Support\SaleRefund::record($record, $creditNote, $refundSessionId ? (int) $refundSessionId : null);
 
                         // 3. Certifier automatiquement l'avoir uniquement si la facture
                         //    d'origine est certifiée (référence DGI disponible).

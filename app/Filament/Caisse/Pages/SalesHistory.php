@@ -60,10 +60,8 @@ class SalesHistory extends Page
 
         $sale->update(['status' => 'cancelled']);
 
-        // Recalculer la session si elle existe
-        if ($sale->cashSession) {
-            $sale->cashSession->recalculate();
-        }
+        // L'argent rendu sort de la caisse
+        \App\Support\SaleRefund::afterCancellation($sale);
 
         return ['success' => true, 'message' => 'Vente annulée'];
     }

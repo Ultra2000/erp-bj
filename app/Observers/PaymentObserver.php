@@ -43,6 +43,11 @@ class PaymentObserver
             return;
         }
 
+        // Un avoir reste « annulé » : son paiement négatif est l'argent rendu au client
+        if ($payable instanceof Sale && $payable->isCreditNote()) {
+            return;
+        }
+
         // Recalculer le total payé
         $totalPaid = $payable->payments()->sum('amount');
 
