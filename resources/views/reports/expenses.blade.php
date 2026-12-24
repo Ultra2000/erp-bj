@@ -25,11 +25,12 @@
         .summary .val { font-size: 12px; font-weight: bold; }
         table.data { width: 100%; border-collapse: collapse; table-layout: fixed; }
         table.data thead th { padding: 6px; text-align: left; font-size: 8px; font-weight: bold; text-transform: uppercase; border-bottom: 2px solid #b91c1c; color: #7f1d1d; }
+        table.data thead th.text-right { text-align: right; }
         table.data tbody td { padding: 5px 6px; font-size: 10px; border-bottom: 1px solid #eee; vertical-align: top; }
         table.data tbody tr:nth-child(even) td { background: #fff7f7; }
         table.data tfoot td { padding: 6px; font-weight: bold; border-top: 2px solid #b91c1c; font-size: 11px; }
-        .cats { margin-bottom: 12px; }
-        .cats .row { display: flex; justify-content: space-between; padding: 2px 0; font-size: 10px; border-bottom: 1px dotted #e2e8f0; }
+        .cats { width: 100%; margin-bottom: 12px; border-collapse: collapse; }
+        .cats td { padding: 3px 0; font-size: 10px; border-bottom: 1px dotted #e2e8f0; }
         .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid #cbd5e1; text-align: center; color: #64748b; font-size: 7.5px; }
     </style>
 </head>
@@ -58,11 +59,11 @@
 
     @if($byCategory->count())
     <div style="font-size:9px; font-weight:bold; text-transform:uppercase; color:#7f1d1d; margin-bottom:4px;">Répartition par catégorie</div>
-    <div class="cats">
+    <table class="cats">
         @foreach($byCategory as $cat => $amount)
-            <div class="row"><span>{{ $cat }}</span><span style="font-weight:bold;">{{ $fmt($amount) }}</span></div>
+            <tr><td>{{ $cat }}</td><td class="text-right" style="font-weight:bold;">{{ $fmt($amount) }}</td></tr>
         @endforeach
-    </div>
+    </table>
     @endif
 
     <table class="data">

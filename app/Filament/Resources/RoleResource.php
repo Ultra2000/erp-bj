@@ -163,7 +163,8 @@ class RoleResource extends Resource
 
     protected static function buildPermissionSections(): array
     {
-        $modules = Permission::modules();
+        // « expenses » n'est pas dans modules() : cette liste sert aussi à générer des droits CRUD
+        $modules = Permission::modules() + ['expenses' => 'Dépenses'];
         $groups = Permission::moduleGroups();
         $allPermissions = Permission::all();
 

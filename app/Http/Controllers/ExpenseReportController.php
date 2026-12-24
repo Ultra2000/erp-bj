@@ -37,7 +37,8 @@ class ExpenseReportController extends Controller
 
         $expenses = Expense::withoutGlobalScopes()
             ->where('company_id', $companyModel->id)
-            ->whereBetween('spent_at', [$from->toDateString(), $until->toDateString()])
+            ->whereDate('spent_at', '>=', $from)
+            ->whereDate('spent_at', '<=', $until)
             ->when($categoryId, fn ($q) => $q->where('expense_category_id', $categoryId))
             ->with(['category', 'beneficiaryUser', 'createdBy'])
             ->orderBy('spent_at', 'desc')
