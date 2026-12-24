@@ -9,6 +9,8 @@ use App\Models\Inventory;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\Role;
+use App\Models\StockMovement;
+use App\Models\StockTransfer;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -194,6 +196,79 @@ it('repère chaque ligne de comptage pour que les quantités suivent leur produi
     foreach ($this->inventory->items as $item) {
         $page->assertSeeHtml('wire:key="item-' . $item->id . '"');
     }
+});
+
+it('valide tout ou rien quand un produit bloque', function () {
+    ($this->loginWith)(['inventory.manage']);
+    $this->inventory->start();
+    foreach (['Riz' => 18, 'Huile' => 3, 'Lait' => 10] as $name => $quantity) {
+        ($this->item)($name)->count($quantity);
+    }
+    $this->inventory->refresh()->submitForValidation();
+    $huile = ($this->item)('Huile')->product_id;
+    $this->warehouse->adjustStock($huile, -10, 'sale', 'Vente après le comptage');
+    $movements = StockMovement::withoutGlobalScopes()->count();
+    $validate = fn () => Livewire::test(ViewInventory::class, ['record' => $this->inventory->id])->callAction('validate');
+
+    foreach ([1, 2] as $try) {
+        $validate();
+        expect($this->inventory->fresh()->status)->toBe('pending_validation')
+            ->and([($this->stock)('Riz'), ($this->stock)('Huile'), ($this->stock)('Lait')])->toBe([20.0, 10.0, 8.0])
+            ->and(StockMovement::withoutGlobalScopes()->count())->toBe($movements);
+    }
+    expect(fn () => $this->inventory->fresh()->validate())->toThrow(Exception::class, 'Huile : le stock a changé');
+
+    // L'obstacle levé, une seule correction par produit
+    $this->warehouse->adjustStock($huile, 10, 'adjustment_in', 'Retour');
+    $validate();
+    expect($this->inventory->fresh()->status)->toBe('validated')
+        ->and([($this->stock)('Riz'), ($this->stock)('Huile'), ($this->stock)('Lait')])->toBe([18.0, 3.0, 10.0]);
+});
+
+it('ne corrige pas le stock deux fois depuis une copie périmée', function () {
+    ($this->loginWith)(['inventory.manage']);
+    $this->inventory->start();
+    ($this->item)('Huile')->count(17);
+    $this->inventory->refresh()->submitForValidation();
+    $stale = $this->inventory->fresh();
+    $this->inventory->validate();
+
+    expect(fn () => $stale->validate())->toThrow(Exception::class, 'en attente de validation')
+        ->and(($this->stock)('Huile'))->toBe(17.0);
+});
+
+it('ouvre la fiche selon le droit et l’entrepôt, même par son adresse', function () {
+    $status = function (User $user): int {
+        Filament::setTenant(null);
+
+        return $this->actingAs($user->fresh())->get(route('inventories.print', $this->inventory->id))->baseResponse->getStatusCode();
+    };
+    expect($status(($this->loginWith)(['inventory.view'])))->toBe(200)
+        ->and($status(($this->loginWith)(['inventory.manage'])))->toBe(200)
+        ->and($status(($this->loginWith)([])))->toBe(403)
+        ->and($status(($this->loginWith)(['inventory.create'])))->toBe(403);
+
+    $elsewhere = ($this->loginWith)(['inventory.view']);
+    $elsewhere->warehouses()->detach();
+    expect($status($elsewhere))->toBe(403);
+
+    // L'administrateur ouvre tout dans son entreprise, sans entrepôt attribué, mais rien ailleurs
+    $admin = fn (Company $company) => tap(User::factory()->create(), function (User $user) use ($company) {
+        $company->users()->attach($user->id);
+        $role = Role::withoutGlobalScopes()->firstOrCreate(['company_id' => $company->id, 'slug' => 'admin'], ['name' => 'Administrateur']);
+        $user->roles()->attach($role->id, ['company_id' => $company->id]);
+    });
+    expect($status($admin($this->company)))->toBe(200)
+        ->and($status($admin(($this->makeShop)('Boutique Koffi')[0])))->toBe(403)
+        ->and($status(User::factory()->create(['is_super_admin' => true])))->toBe(200);
+});
+
+it('imprime le bon de transfert au nom de l’entreprise', function () {
+    $user = ($this->loginWith)(['transfers.view']);
+    $depot = Warehouse::create(['company_id' => $this->company->id, 'name' => 'Dépôt', 'code' => 'DEP', 'type' => 'warehouse', 'is_active' => true]);
+    $transfer = StockTransfer::create(['company_id' => $this->company->id, 'reference' => 'TR-1', 'source_warehouse_id' => $this->warehouse->id, 'destination_warehouse_id' => $depot->id, 'status' => 'draft', 'transfer_date' => now(), 'requested_by' => $user->id]);
+    Filament::setTenant(null);
+    $this->get(route('stock-transfers.print', $transfer->id))->assertOk()->assertSee('Boutique Awa')->assertDontSee('GestStock');
 });
 
 it('imprime la fiche au nom de l’entreprise', function () {

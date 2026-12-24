@@ -288,7 +288,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/inventories/{inventory}/print', function (int $inventory) {
         $inventory = \App\Models\Inventory::withoutGlobalScopes()->findOrFail($inventory);
-        abort_unless(auth()->user()->canAccessCompany($inventory->company_id), 403);
+        abort_unless($inventory->canBeOpenedBy(auth()->user()), 403);
         return view('prints.inventory', ['inventory' => $inventory->load(['warehouse', 'items.product', 'createdByUser', 'validatedByUser'])]);
     })->name('inventories.print');
 });

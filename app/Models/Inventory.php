@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class Inventory extends Model
 {
@@ -202,17 +203,27 @@ class Inventory extends Model
         $this->update(['status' => 'pending_validation']);
     }
 
+    /** Tout ou rien : une erreur sur un produit laisse le stock de tous les autres intact. */
     public function validate(?int $userId = null): void
     {
-        if ($this->status !== 'pending_validation') {
-            throw new \Exception('L\'inventaire doit être en attente de validation.');
-        }
+        DB::transaction(function () use ($userId) {
+            // Relu et verrouillé : deux validations en même temps corrigeraient le stock deux fois
+            $status = static::withoutGlobalScopes()->whereKey($this->id)->lockForUpdate()->value('status');
 
-        // Apply stock adjustments
-        foreach ($this->items()->where('is_counted', true)->get() as $item) {
-            if ($item->quantity_difference != 0) {
-                $type = $item->quantity_difference > 0 ? 'adjustment_in' : 'adjustment_out';
-                
+            if ($status !== 'pending_validation') {
+                throw new \Exception('L\'inventaire doit être en attente de validation.');
+            }
+
+            foreach ($this->items()->with('product')->where('is_counted', true)->get() as $item) {
+                if ($item->quantity_difference == 0) {
+                    continue;
+                }
+
+                $stock = $this->warehouse->getProductStock($item->product_id, $item->location_id);
+                if ($stock + $item->quantity_difference < 0 && ! $this->warehouse->allow_negative_stock) {
+                    throw new \Exception("{$item->product?->name} : le stock a changé depuis le comptage et deviendrait négatif. Aucun stock n'a été modifié. Annulez cet inventaire et recomptez.");
+                }
+
                 $this->warehouse->adjustStock(
                     $item->product_id,
                     $item->quantity_difference,
@@ -221,13 +232,24 @@ class Inventory extends Model
                     $item->location_id
                 );
             }
-        }
 
-        $this->update([
-            'status' => 'validated',
-            'validated_at' => now(),
-            'validated_by' => $userId ?? auth()->id(),
-        ]);
+            $this->update([
+                'status' => 'validated',
+                'validated_at' => now(),
+                'validated_by' => $userId ?? auth()->id(),
+            ]);
+        });
+    }
+
+    /**
+     * Fiche imprimée : mêmes règles que dans le panneau (droit et entrepôt), mais
+     * l'adresse est hors du panneau Filament, donc l'entreprise doit être précisée.
+     */
+    public function canBeOpenedBy(User $user): bool
+    {
+        return $user->canAccessCompany($this->company_id)
+            && $user->hasAnyPermission(['inventory.view', 'inventory.manage'], $this->company)
+            && ($user->isAdminOf($this->company) || $user->warehouses()->whereKey($this->warehouse_id)->exists());
     }
 
     public function cancel(): void
