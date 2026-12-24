@@ -89,7 +89,8 @@
     <x-filament::section class="mt-4">
         <div class="space-y-2">
             @forelse($this->filteredItems as $item)
-                <div class="flex items-center gap-4 p-4 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 
+                {{-- wire:key : sans lui, la case d'un produit affiche la quantité d'un autre après une recherche --}}
+                <div wire:key="item-{{ $item->id }}" class="flex items-center gap-4 p-4 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 
                     {{ $item->is_counted ? ($item->quantity_difference == 0 ? 'border-l-4 border-l-success-500' : 'border-l-4 border-l-warning-500') : '' }}">
                     
                     {{-- Info produit --}}
@@ -195,7 +196,7 @@
             <x-filament::button
                 color="success"
                 wire:click="submitForValidation"
-                wire:confirm="Voulez-vous soumettre cet inventaire pour validation ?"
+                wire:confirm="{{ trim(\App\Filament\Resources\InventoryResource::uncountedWarning($record) . ' Voulez-vous soumettre cet inventaire pour validation ?') }}"
             >
                 Soumettre pour validation
             </x-filament::button>

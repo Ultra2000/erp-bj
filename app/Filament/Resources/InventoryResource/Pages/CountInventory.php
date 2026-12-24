@@ -27,6 +27,8 @@ class CountInventory extends Page
 
     public function mount(int | string $record): void
     {
+        abort_unless(InventoryResource::canOperate(), 403);
+
         $this->record = $this->resolveRecord($record);
 
         $this->record->load(['items.product', 'items.location', 'warehouse']);
@@ -79,13 +81,36 @@ class CountInventory extends Page
         return $query->orderBy('id')->get();
     }
 
+    /** Article de cet inventaire, si l'utilisateur a encore le droit de le compter. */
+    protected function countableItem(int $itemId): ?InventoryItem
+    {
+        abort_unless(InventoryResource::canOperate(), 403);
+
+        $this->record->refresh();
+        abort_unless($this->record->status === 'in_progress', 403);
+
+        return $this->record->items()->find($itemId);
+    }
+
     public function countItem(int $itemId): void
     {
-        $item = InventoryItem::find($itemId);
-        $quantity = $this->counts[$itemId] ?? 0;
+        $item = $this->countableItem($itemId);
+        $quantity = $this->counts[$itemId] ?? null;
 
-        if ($item && $quantity !== null) {
+        // Une case vide n'est pas un zéro : l'enregistrer viderait le stock à la validation
+        if ($item && (! is_numeric($quantity) || $quantity < 0)) {
+            Notification::make()
+                ->title('Quantité manquante')
+                ->body($item->product->name . ' : tapez la quantité comptée, ou 0 si le rayon est vide.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if ($item) {
             $item->count((float) $quantity);
+            $this->record->refresh();
 
             Notification::make()
                 ->title('Comptage enregistré')
@@ -98,10 +123,11 @@ class CountInventory extends Page
 
     public function resetItem(int $itemId): void
     {
-        $item = InventoryItem::find($itemId);
+        $item = $this->countableItem($itemId);
 
         if ($item) {
             $item->reset();
+            $this->record->refresh();
             $this->counts[$itemId] = null;
 
             Notification::make()
@@ -113,7 +139,7 @@ class CountInventory extends Page
 
     public function copyExpected(int $itemId): void
     {
-        $item = InventoryItem::find($itemId);
+        $item = $this->countableItem($itemId);
 
         if ($item) {
             $this->counts[$itemId] = $item->quantity_expected;
@@ -122,6 +148,8 @@ class CountInventory extends Page
 
     public function submitForValidation(): void
     {
+        abort_unless(InventoryResource::canOperate(), 403);
+
         try {
             $this->record->submitForValidation();
 

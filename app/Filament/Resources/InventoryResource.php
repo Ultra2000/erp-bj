@@ -44,6 +44,27 @@ class InventoryResource extends Resource
         return static::canAccess();
     }
 
+    /** Démarrer, compter, soumettre, valider, annuler : « Voir » ne suffit pas. */
+    public static function canOperate(): bool
+    {
+        return static::userHasPermission('update');
+    }
+
+    /** Avertit que les produits non comptés garderont leur stock. */
+    public static function uncountedWarning(Inventory $record): ?string
+    {
+        $left = $record->total_items - $record->items_counted;
+
+        return $left > 0
+            ? "Attention : {$left} article(s) non compté(s). Leur stock ne sera pas modifié."
+            : null;
+    }
+
+    public static function validationWarning(Inventory $record): string
+    {
+        return trim('Cette action va appliquer les ajustements de stock. Cette opération est irréversible. ' . static::uncountedWarning($record));
+    }
+
     /**
      * Filtrage par entrepôts accessibles à l'utilisateur
      */
@@ -252,19 +273,19 @@ class InventoryResource extends Resource
                                     ->send();
                             }
                         })
-                        ->visible(fn (Inventory $record) => $record->status === 'draft'),
+                        ->visible(fn (Inventory $record) => $record->status === 'draft' && static::canOperate()),
                     Tables\Actions\Action::make('count')
                         ->label('Compter')
                         ->icon('heroicon-o-calculator')
                         ->color('primary')
                         ->url(fn (Inventory $record) => static::getUrl('count', ['record' => $record]))
-                        ->visible(fn (Inventory $record) => $record->status === 'in_progress'),
+                        ->visible(fn (Inventory $record) => $record->status === 'in_progress' && static::canOperate()),
                     Tables\Actions\Action::make('validate')
                         ->label('Valider')
                         ->icon('heroicon-o-check-badge')
                         ->color('success')
                         ->requiresConfirmation()
-                        ->modalDescription('Cette action va appliquer les ajustements de stock. Cette opération est irréversible.')
+                        ->modalDescription(fn (Inventory $record) => static::validationWarning($record))
                         ->action(function (Inventory $record) {
                             try {
                                 $record->validate();
@@ -281,7 +302,7 @@ class InventoryResource extends Resource
                                     ->send();
                             }
                         })
-                        ->visible(fn (Inventory $record) => $record->status === 'pending_validation'),
+                        ->visible(fn (Inventory $record) => $record->status === 'pending_validation' && static::canOperate()),
                     Tables\Actions\Action::make('cancel')
                         ->label('Annuler')
                         ->icon('heroicon-o-x-circle')
@@ -302,7 +323,7 @@ class InventoryResource extends Resource
                                     ->send();
                             }
                         })
-                        ->visible(fn (Inventory $record) => !in_array($record->status, ['validated', 'cancelled'])),
+                        ->visible(fn (Inventory $record) => !in_array($record->status, ['validated', 'cancelled']) && static::canOperate()),
                     Tables\Actions\DeleteAction::make()
                         ->visible(fn (Inventory $record) => $record->status === 'draft'),
                 ]),
@@ -388,6 +409,7 @@ class InventoryResource extends Resource
                         Components\TextEntry::make('value_difference')
                             ->label('Différence')
                             ->money(fn () => \Filament\Facades\Filament::getTenant()->currency)
+                            ->helperText(fn (Inventory $record) => $record->items_counted < $record->total_items ? 'Sur les articles comptés uniquement' : null)
                             ->color(fn ($state) => $state > 0 ? 'success' : ($state < 0 ? 'danger' : 'gray')),
                     ])->columns(3),
 

@@ -177,7 +177,8 @@ class Inventory extends Model
             ->selectRaw('SUM(COALESCE(quantity_counted, 0) * COALESCE(unit_cost, 0)) as total')
             ->value('total') ?? 0;
 
-        $this->value_difference = $this->total_value_counted - $this->total_value_expected;
+        // Un produit pas encore compté n'est pas un produit perdu
+        $this->value_difference = $this->items()->where('is_counted', true)->sum('value_difference');
         
         $this->save();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\InventoryResource\RelationManagers;
 
+use App\Filament\Resources\InventoryResource;
 use App\Models\InventoryItem;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -114,7 +115,7 @@ class ItemsRelationManager extends RelationManager
                 Tables\Actions\Action::make('addProducts')
                     ->label('Ajouter des produits')
                     ->icon('heroicon-o-plus')
-                    ->visible(fn () => $this->ownerRecord->status === 'draft' && $this->ownerRecord->type !== 'full')
+                    ->visible(fn () => $this->ownerRecord->status === 'draft' && $this->ownerRecord->type !== 'full' && InventoryResource::canOperate())
                     ->form([
                         Forms\Components\Select::make('product_ids')
                             ->label('Produits')
@@ -134,6 +135,7 @@ class ItemsRelationManager extends RelationManager
                     ])
                     ->action(function (array $data) {
                         $this->ownerRecord->initializeItems($data['product_ids']);
+                        $this->dispatch('inventory-counted');
                         
                         Notification::make()
                             ->title('Produits ajoutés')
@@ -145,11 +147,12 @@ class ItemsRelationManager extends RelationManager
                 Tables\Actions\Action::make('quickCount')
                     ->label('Compter')
                     ->icon('heroicon-o-calculator')
-                    ->visible(fn () => $this->ownerRecord->status === 'in_progress')
+                    ->visible(fn () => $this->ownerRecord->status === 'in_progress' && InventoryResource::canOperate())
                     ->form([
                         Forms\Components\TextInput::make('quantity')
                             ->label('Quantité comptée')
                             ->numeric()
+                            ->minValue(0)
                             ->required()
                             ->autofocus(),
                         Forms\Components\Textarea::make('notes')
@@ -158,6 +161,7 @@ class ItemsRelationManager extends RelationManager
                     ])
                     ->action(function (InventoryItem $record, array $data) {
                         $record->count($data['quantity'], null, $data['notes']);
+                        $this->dispatch('inventory-counted');
                         
                         Notification::make()
                             ->title('Comptage enregistré')
@@ -169,9 +173,10 @@ class ItemsRelationManager extends RelationManager
                     ->icon('heroicon-o-arrow-path')
                     ->color('warning')
                     ->requiresConfirmation()
-                    ->visible(fn (InventoryItem $record) => $record->is_counted && $this->ownerRecord->status === 'in_progress')
+                    ->visible(fn (InventoryItem $record) => $record->is_counted && $this->ownerRecord->status === 'in_progress' && InventoryResource::canOperate())
                     ->action(function (InventoryItem $record) {
                         $record->reset();
+                        $this->dispatch('inventory-counted');
                         
                         Notification::make()
                             ->title('Comptage réinitialisé')

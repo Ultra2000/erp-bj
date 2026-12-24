@@ -184,7 +184,7 @@
 
     <div class="header">
         <div class="company-info">
-            <h1>{{ filament()->getTenant()?->name ?? 'GestStock' }}</h1>
+            <h1>{{ $inventory->company->name }}</h1>
             <p>Fiche d'Inventaire</p>
         </div>
         <div class="document-info">
@@ -310,6 +310,9 @@
                 </td>
             </tr>
         </table>
+        @if($inventory->items_counted < $inventory->total_items)
+            <p style="text-align: right;">Différence calculée sur les articles comptés uniquement.</p>
+        @endif
     </div>
 
     <div style="margin-top: 20px; font-size: 10px;">
