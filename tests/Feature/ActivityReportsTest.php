@@ -53,7 +53,7 @@ beforeEach(function () {
 
     $this->sell = function (string $method = 'cash', float $discount = 0, int $quantity = 1): Sale {
         $lastId = (int) Sale::withoutGlobalScopes()->max('id');
-        app(PosService::class)->recordSale($this->company->id, $this->session, [['product_id' => $this->product->id, 'quantity' => $quantity]], $method, null, null, $discount, $this->warehouse);
+        app(PosService::class)->recordSale($this->company->id, $this->session, [['product_id' => $this->product->id, 'quantity' => $quantity]], $method, $method === 'mixed' ? ['cash' => 11800 * $quantity] : null, null, $discount, $this->warehouse);
         $sale = Sale::withoutGlobalScopes()->latest('id')->first();
         expect($sale->id)->toBeGreaterThan($lastId);
 

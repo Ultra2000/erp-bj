@@ -46,6 +46,8 @@ Route::middleware(['auth', EnsureCompanyAccess::class])->prefix('api/pos')->grou
     Route::post('/sale', [CaisseController::class, 'recordSale']);
     Route::get('/invoices/search', [CaisseController::class, 'searchInvoices']);
     Route::get('/customers/search', [CaisseController::class, 'searchCustomers']);
+    Route::post('/customers', [CaisseController::class, 'storeCustomer']);
+    Route::get('/operations/{reference}', [CaisseController::class, 'checkOperation']);
     Route::post('/invoices/{id}/pay', [CaisseController::class, 'payInvoice']);
     
     // Rapports de caisse

@@ -673,6 +673,7 @@
                     this.mixedCard = 0;
                     this.mixedMobile = 0;
                     this.mixedTotal = 0;
+                    this.paymentMethod = 'cash';
                 },
 
                 get subtotal() {

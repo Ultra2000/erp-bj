@@ -27,6 +27,7 @@ class Payment extends Model
         'reference',
         'account_number',
         'cash_session_id',
+        'pos_reference',
         'notes',
         'created_by',
     ];

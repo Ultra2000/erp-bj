@@ -4,12 +4,18 @@
         $user = auth()->user();
         $canSell = $user?->hasPermission('pos.sell') ?? false;
         $canCollect = $user?->hasPermission('pos.collect') ?? false;
+        $canCreateCustomer = $canSell && ($user?->hasPermission('customers.create') ?? false);
     @endphp
     <style>
         .pos-tab-active-vente { background-color: #7c3aed !important; color: #ffffff !important; }
         .pos-tab-active-encaisser { background-color: #059669 !important; color: #ffffff !important; }
     </style>
-    <div x-data="cashRegister({{ $companyId ?? 'null' }}, {{ json_encode($canSell) }}, {{ json_encode($canCollect) }})" x-init="init()" class="min-h-screen">
+    <div x-data="cashRegister({{ $companyId ?? 'null' }}, {{ json_encode($canSell) }}, {{ json_encode($canCollect) }}, {{ json_encode($canCreateCustomer) }}, {{ (int) auth()->id() }})" x-init="init()" class="min-h-screen">
+        {{-- Coupure de connexion --}}
+        <div x-show="offline" x-cloak role="alert" class="mb-4 rounded-xl px-4 py-3 text-sm font-semibold" style="position:sticky; top:4.5rem; z-index:35; background:#fef3c7; color:#92400e; border:1px solid #fcd34d;">
+            Pas de connexion Internet : attendez son retour avant de valider une vente.
+        </div>
+
         {{-- Session fermée - Ouverture de caisse --}}
         <template x-if="!sessionOpen">
             <div class="flex items-center justify-center min-h-[70vh]">
@@ -426,7 +432,7 @@
                             <div class="px-4 pt-3 bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700 relative" style="z-index:30;">
                                 <template x-if="!selectedCustomer">
                                     <div class="relative pb-3">
-                                        <input type="text" x-model="customerSearch" @input.debounce.350ms="searchCustomers()"
+                                        <input type="text" x-ref="customerInput" x-model="customerSearch" @input.debounce.350ms="searchCustomers()"
                                                placeholder="Client (optionnel) — nom ou téléphone…"
                                                class="w-full rounded-xl border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-emerald-500">
                                         <template x-if="customerResults.length">
@@ -437,6 +443,23 @@
                                                         <span class="text-xs font-bold text-emerald-600" x-show="c.savings_balance > 0" x-text="'Épargne : ' + formatPrice(c.savings_balance)"></span>
                                                     </button>
                                                 </template>
+                                            </div>
+                                        </template>
+                                        <template x-if="canCreateCustomer && !showNewCustomer">
+                                            <button type="button" @click="openNewCustomer()" class="mt-2 text-xs font-bold text-emerald-600">+ Nouveau client</button>
+                                        </template>
+                                        <template x-if="showNewCustomer">
+                                            <div class="mt-2 space-y-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 p-3">
+                                                <input type="text" x-model="newCustomerName" maxlength="255" placeholder="Nom du client" aria-label="Nom du client"
+                                                       class="w-full rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-white">
+                                                <input type="tel" x-model="newCustomerPhone" maxlength="50" placeholder="Téléphone (conseillé)" aria-label="Téléphone du client"
+                                                       class="w-full rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-white">
+                                                <p x-show="newCustomerError" x-text="newCustomerError" class="text-xs font-semibold" style="color:#dc2626;"></p>
+                                                <div class="flex items-center justify-between">
+                                                    <button type="button" @click="showNewCustomer = false" class="text-xs font-semibold text-gray-500">Annuler</button>
+                                                    <button type="button" @click="createCustomer()" :disabled="creatingCustomer || !newCustomerName.trim()"
+                                                            class="rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-50" style="background:#059669; color:#fff;">Ajouter ce client</button>
+                                                </div>
                                             </div>
                                         </template>
                                     </div>
@@ -592,7 +615,7 @@
                                     <template x-if="isCreditSale && cart.length > 0">
                                         <div class="mt-2 p-3 bg-rose-50 dark:bg-rose-900/20 rounded-xl border border-rose-200 dark:border-rose-800 flex items-center justify-between">
                                             <span class="text-sm text-rose-700 dark:text-rose-400 font-semibold">0 F encaissé — montant total dû</span>
-                                            <span class="font-black text-base text-rose-600" x-text="formatPrice(cartTotal)"></span>
+                                            <span class="font-black text-base text-rose-600" x-text="formatPrice(amountDue)"></span>
                                         </div>
                                     </template>
 
@@ -653,7 +676,7 @@
                                                                x-model="amountPaid"
                                                                class="w-full bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-amber-300 dark:border-amber-700 rounded-lg py-2.5 pl-3 pr-14 text-right text-lg font-bold focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-all"
                                                                placeholder="0"
-                                                               :max="cartTotal"
+                                                               :max="amountDue"
                                                                min="0"
                                                                step="1">
                                                         <span class="absolute right-3 top-1/2 -translate-y-1/2 text-amber-500 font-bold text-sm">FCFA</span>
@@ -661,14 +684,43 @@
                                                 </div>
                                                 <div class="flex items-center justify-between bg-amber-100/50 dark:bg-amber-900/30 rounded-lg px-3 py-1.5">
                                                     <span class="text-sm text-amber-700 dark:text-amber-400 font-semibold">Reste à payer</span>
-                                                    <span class="font-black text-base text-red-500" x-text="formatPrice(Math.max(0, cartTotal - (parseFloat(amountPaid) || 0)))"></span>
+                                                    <span class="font-black text-base text-red-500" x-text="formatPrice(Math.max(0, amountDue - (parseFloat(amountPaid) || 0)))"></span>
                                                 </div>
                                             </div>
                                         </div>
                                     </template>
 
-                                    {{-- Montant reçu et Monnaie (Cash uniquement) --}}
-                                    <template x-if="paymentMethod === 'cash' && cart.length > 0 && !isPartialPayment && !isCreditSale">
+                                    {{-- Dette sans nom : on ne saurait pas à qui la réclamer --}}
+                                    <template x-if="needsCustomer">
+                                        <div class="mt-2 p-3 rounded-xl text-sm font-semibold" role="alert" style="background:#fff1f2; color:#be123c; border:1px solid #fda4af;">
+                                            Choisissez le client : sans son nom, on ne saura pas qui doit payer le reste.
+                                            <button type="button" @click="$refs.customerInput?.focus()" class="mt-1 block font-bold" style="text-decoration:underline;">Chercher le client</button>
+                                        </div>
+                                    </template>
+
+                                    {{-- Paiement mixte : qui paie quoi --}}
+                                    <template x-if="paymentMethod === 'mixed' && cart.length > 0 && !isCreditSale">
+                                        <div class="mt-2 p-3 rounded-xl" style="background:rgba(139,92,246,.08); border:1px solid rgba(139,92,246,.35);">
+                                            <div class="grid grid-cols-2 gap-3">
+                                                <div>
+                                                    <label for="pos-mixed-mobile" class="text-xs font-bold mb-1 block text-gray-600 dark:text-gray-300">Par mobile money</label>
+                                                    <input id="pos-mixed-mobile" type="number" x-model="mixedMobile" min="0" step="1" placeholder="0" class="w-full bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 rounded-lg py-2.5 px-3 text-right text-lg font-bold">
+                                                </div>
+                                                <div>
+                                                    <label for="pos-mixed-card" class="text-xs font-bold mb-1 block text-gray-600 dark:text-gray-300">Par carte</label>
+                                                    <input id="pos-mixed-card" type="number" x-model="mixedCard" min="0" step="1" placeholder="0" class="w-full bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 rounded-lg py-2.5 px-3 text-right text-lg font-bold">
+                                                </div>
+                                            </div>
+                                            <div class="mt-2 flex items-center justify-between">
+                                                <span class="text-sm font-semibold text-gray-600 dark:text-gray-300">Le reste en espèces</span>
+                                                <span class="font-black text-lg" :style="mixedCash < 0 ? 'color:#dc2626' : 'color:#059669'" x-text="formatPrice(Math.max(0, mixedCash))"></span>
+                                            </div>
+                                            <p x-show="mixedError" x-text="mixedError" class="mt-1 text-xs font-semibold" style="color:#dc2626;"></p>
+                                        </div>
+                                    </template>
+
+                                    {{-- Montant reçu et Monnaie (part en espèces) --}}
+                                    <template x-if="cart.length > 0 && cashDue > 0 && !isPartialPayment && !isCreditSale && (paymentMethod === 'cash' || !mixedError)">
                                         <div class="mt-2 p-3 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-200 dark:border-emerald-800"
                                              x-transition:enter="transition ease-out duration-200"
                                              x-transition:enter-start="opacity-0 transform -translate-y-2"
@@ -701,7 +753,7 @@
                                             {{-- Boutons raccourcis montants --}}
                                             <div class="grid grid-cols-6 gap-1.5">
                                                 <button type="button"
-                                                        @click="receivedAmount = cartTotal"
+                                                        @click="receivedAmount = cashDue"
                                                         class="py-1.5 text-[10px] font-bold rounded-md bg-emerald-600 text-white hover:bg-emerald-700 transition-all">
                                                     Exact
                                                 </button>
@@ -770,7 +822,7 @@
                                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                     </button>
                                     <button @click="processSale()"
-                                            :disabled="cart.length === 0 || processing || (paymentMethod === 'cash' && !isPartialPayment && !isCreditSale && receivedAmount && changeAmount < 0) || (isPartialPayment && (amountPaid === '' || parseFloat(amountPaid) <= 0 || parseFloat(amountPaid) > cartTotal))"
+                                            :disabled="processing || !canValidate"
                                             class="col-span-4 py-4 rounded-xl font-bold text-sm uppercase tracking-wider transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3"
                                             style="background: linear-gradient(to right, #10b981, #14b8a6); color: white; box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.3);"
                                             onmouseover="this.style.background='linear-gradient(to right, #059669, #0d9488)'"
@@ -850,6 +902,23 @@
                 </div>
             </div>
         </template>
+
+        {{-- Opération envoyée juste avant une coupure : on ne sait pas si elle est passée --}}
+        <div x-show="pending && pendingUnsure" x-cloak role="alertdialog" aria-modal="true" aria-labelledby="pos-pending-title"
+             class="fixed inset-0 flex items-center justify-center p-4 bg-black/50" style="z-index:60;">
+            <div class="bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+                <h3 id="pos-pending-title" class="text-xl font-bold text-gray-900 dark:text-white">Connexion perdue</h3>
+                <p class="text-sm text-gray-600 dark:text-gray-300">
+                    On ne sait pas encore si <span x-text="pending?.type === 'invoice' ? 'cet encaissement' : 'cette vente'"></span> de
+                    <strong x-text="formatPrice(pending?.amount)"></strong> <span x-text="pending?.type === 'invoice' ? 'est passé' : 'est passée'"></span>.
+                </p>
+                <p class="text-sm font-semibold" style="color:#92400e;">Ne recommencez pas l'opération : cliquez sur « Réessayer ». Elle ne sera jamais comptée deux fois.</p>
+                <p x-show="pendingMessage" x-text="pendingMessage" class="text-sm font-semibold" style="color:#dc2626;"></p>
+                <button type="button" @click="retryPending()" :disabled="pendingBusy" class="w-full py-3 px-4 rounded-xl font-semibold disabled:opacity-50" style="background:#7c3aed; color:#fff;"
+                        x-text="pendingBusy ? 'Vérification...' : 'Réessayer'"></button>
+                <button type="button" @click="abandonPending()" :disabled="pendingBusy" class="w-full py-2 text-sm font-semibold text-gray-500 disabled:opacity-50">Abandonner cette opération</button>
+            </div>
+        </div>
 
         {{-- Modal fermeture de caisse --}}
         <div x-show="showCloseModal" 
@@ -944,9 +1013,21 @@
                                     <p class="text-lg font-bold text-violet-600" x-text="formatPrice(closeResult.cash_sales)"></p>
                                 </div>
                                 <div class="bg-gray-50 dark:bg-gray-700 rounded-xl p-3 text-center">
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">Mobile money</p>
+                                    <p class="text-lg font-bold" style="color:#ea580c;" x-text="formatPrice(closeResult.mobile_sales)"></p>
+                                </div>
+                                <div class="bg-gray-50 dark:bg-gray-700 rounded-xl p-3 text-center">
                                     <p class="text-xs text-gray-500 dark:text-gray-400">Ventes carte</p>
                                     <p class="text-lg font-bold text-blue-600" x-text="formatPrice(closeResult.card_sales)"></p>
                                 </div>
+                                <div class="bg-gray-50 dark:bg-gray-700 rounded-xl p-3 text-center">
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">Reste dû par les clients</p>
+                                    <p class="text-lg font-bold" style="color:#e11d48;" x-text="formatPrice(closeResult.unpaid_sales)"></p>
+                                </div>
+                            </div>
+                            <div x-show="closeResult.other_sales" class="flex justify-between items-center px-2 text-sm text-gray-600 dark:text-gray-400">
+                                <span>Autres (épargne, virement)</span>
+                                <span class="font-bold" x-text="formatPrice(closeResult.other_sales)"></span>
                             </div>
 
                             {{-- Comparaison aveugle --}}
@@ -1439,7 +1520,7 @@
     </style>
 
     <script>
-        function cashRegister(companyId, canSell, canCollect) {
+        function cashRegister(companyId, canSell, canCollect, canCreateCustomer, userId) {
             return {
                 // Company ID pour les requêtes API
                 companyId: companyId,
@@ -1495,6 +1576,24 @@
                 customerResults: [],
                 savingsAmount: '',
                 processing: false,
+                mixedCard: '',
+                mixedMobile: '',
+
+                // Nouveau client
+                canCreateCustomer: canCreateCustomer,
+                showNewCustomer: false,
+                newCustomerName: '',
+                newCustomerPhone: '',
+                newCustomerError: '',
+                creatingCustomer: false,
+
+                // Connexion : opération dont on attend la réponse
+                offline: !navigator.onLine,
+                pending: null,
+                pendingUnsure: false,
+                pendingBusy: false,
+                pendingMessage: '',
+                closeUnsure: false,
                 
                 // Scanner
                 scannerActive: false,
@@ -1536,6 +1635,11 @@
                 
                 // Initialisation
                 async init() {
+                    window.addEventListener('offline', () => this.offline = true);
+                    window.addEventListener('online', () => this.offline = false);
+                    // Page rechargée avant la réponse du serveur : il faut d'abord savoir
+                    this.pending = this.readPending();
+                    this.pendingUnsure = !!this.pending;
                     await this.checkSession();
                     await this.loadProducts();
                     // Onglet + client pré-remplis via l'URL (ex: depuis la page Créances clients)
@@ -1675,23 +1779,50 @@
                     }
                 },
                 
+                // Envoie une opération et dit clairement ce qui s'est passé :
+                // { success, ... } = le serveur a répondu ; { unsure } = on ne sait pas ; { expired } = à reconnecter
+                async send(url, body, method = 'POST') {
+                    const abort = new AbortController();
+                    const timer = setTimeout(() => abort.abort(), 60000);
+                    try {
+                        const response = await fetch(url, {
+                            method,
+                            headers: this.getHeaders(),
+                            body: body ? JSON.stringify(body) : undefined,
+                            signal: abort.signal
+                        });
+                        if ([401, 419].includes(response.status)) return { success: false, expired: true };
+                        const data = await response.json();
+                        if (data && data.success !== undefined) return data;
+                        if (response.status < 500) return { success: false, message: data?.message };
+                    } catch (error) {
+                        console.error('Pas de réponse du serveur:', error);
+                    } finally {
+                        clearTimeout(timer);
+                    }
+                    return { success: false, unsure: true };
+                },
+
+                expiredMessage: 'Votre session de connexion a expiré. Rechargez la page et reconnectez-vous.',
+
                 // Ouvrir la session
                 async openSession() {
                     try {
-                        const response = await fetch('/api/pos/session/open', {
-                            method: 'POST',
-                            headers: this.getHeaders(),
-                            body: JSON.stringify({
-                                opening_amount: parseFloat(this.openingAmount) || 0
-                            })
+                        const data = await this.send('/api/pos/session/open', {
+                            opening_amount: parseFloat(this.openingAmount) || 0
                         });
-                        const data = await response.json();
                         if (data.success) {
                             this.playSuccess();
                             this.sessionOpen = true;
                             this.sessionStats = data.session;
                         } else {
                             this.playError();
+                            // Déjà ouverte (ailleurs, ou juste avant une coupure) : on la reprend
+                            if (!data.unsure && !data.expired) await this.checkSession();
+                            if (!this.sessionOpen) {
+                                alert(data.unsure ? 'Connexion perdue : la caisse n\'a pas pu être ouverte. Vérifiez Internet, puis réessayez.'
+                                    : data.expired ? this.expiredMessage : (data.message || 'La caisse n\'a pas pu être ouverte.'));
+                            }
                         }
                     } catch (error) {
                         this.playError();
@@ -1702,14 +1833,9 @@
                 // Fermer la session (clôture aveugle)
                 async closeSession() {
                     try {
-                        const response = await fetch('/api/pos/session/close', {
-                            method: 'POST',
-                            headers: this.getHeaders(),
-                            body: JSON.stringify({
-                                closing_amount: parseFloat(this.closingAmount) || 0
-                            })
+                        const data = await this.send('/api/pos/session/close', {
+                            closing_amount: parseFloat(this.closingAmount) || 0
                         });
-                        const data = await response.json();
                         if (data.success) {
                             this.playSuccess();
                             // Phase 2 : afficher les résultats de la clôture aveugle
@@ -1718,17 +1844,39 @@
                                 total_sales: 0,
                                 cash_sales: 0,
                                 card_sales: 0,
+                                mobile_sales: 0,
+                                other_sales: 0,
+                                unpaid_sales: 0,
                                 expected_cash: 0,
                                 counted: parseFloat(this.closingAmount) || 0,
                                 difference: data.difference || 0,
                             };
                             // Réinitialiser la session
+                            this.closeUnsure = false;
                             this.sessionOpen = false;
                             this.openingAmount = '';
                             this.closingAmount = '';
                             this.cart = [];
                         } else {
                             this.playError();
+                            if (data.unsure) {
+                                this.closeUnsure = true;
+                                alert('Connexion perdue : on ne sait pas si la caisse est fermée. Vérifiez Internet, puis validez à nouveau votre comptage.');
+                                return;
+                            }
+                            if (data.expired) return alert(this.expiredMessage);
+                            if (this.closeUnsure) {
+                                // Le premier envoi était bien arrivé
+                                await this.checkSession();
+                                if (!this.sessionOpen) {
+                                    this.closeUnsure = false;
+                                    this.showCloseModal = false;
+                                    this.openingAmount = '';
+                                    this.closingAmount = '';
+                                    this.cart = [];
+                                    return alert('La caisse est bien fermée. Le résultat du comptage est dans « Historique sessions ».');
+                                }
+                            }
                             alert(data.message || 'Erreur lors de la fermeture');
                         }
                     } catch (error) {
@@ -1947,6 +2095,29 @@
                     this.customerResults = [];
                     this.savingsAmount = '';
                 },
+                openNewCustomer() {
+                    const typed = this.customerSearch.trim();
+                    const isPhone = /^[+\d\s.-]+$/.test(typed);
+                    this.newCustomerName = isPhone ? '' : typed;
+                    this.newCustomerPhone = isPhone ? typed : '';
+                    this.newCustomerError = '';
+                    this.customerResults = [];
+                    this.showNewCustomer = true;
+                },
+                async createCustomer() {
+                    if (this.creatingCustomer || !this.newCustomerName.trim()) return;
+                    this.creatingCustomer = true;
+                    this.newCustomerError = '';
+                    const data = await this.send('/api/pos/customers', { name: this.newCustomerName, phone: this.newCustomerPhone });
+                    this.creatingCustomer = false;
+                    if (data.success) {
+                        this.showNewCustomer = false;
+                        this.selectCustomer(data.customer);
+                    } else {
+                        this.newCustomerError = data.unsure ? 'Connexion perdue : cherchez d\'abord ce client, il a peut-être été ajouté.'
+                            : data.expired ? this.expiredMessage : (data.message || 'Le client n\'a pas pu être ajouté.');
+                    }
+                },
                 clearCustomer() {
                     this.selectedCustomer = null;
                     this.savingsAmount = '';
@@ -1956,6 +2127,11 @@
                 clearCart() {
                     this.cart = [];
                     this.discountValue = 0;
+                    // Chaque client repart sur « Espèces » : garder le mode précédent fausse la caisse
+                    this.paymentMethod = 'cash';
+                    this.mixedCard = '';
+                    this.mixedMobile = '';
+                    this.showNewCustomer = false;
                     this.receivedAmount = '';
                     this.isPartialPayment = false;
                     this.amountPaid = '';
@@ -1986,86 +2162,176 @@
                 // Calcul du rendu monnaie (Relicat)
                 get changeAmount() {
                     if (!this.receivedAmount) return 0;
-                    return parseFloat(this.receivedAmount) - this.cartTotal;
+                    return parseFloat(this.receivedAmount) - this.cashDue;
+                },
+
+                // Épargne utilisée par le client
+                get savingsUsed() {
+                    if (!this.selectedCustomer) return 0;
+                    return Math.max(0, Math.min(parseFloat(this.savingsAmount) || 0, this.selectedCustomer.savings_balance, this.cartTotal));
+                },
+
+                // À payer une fois l'épargne déduite
+                get amountDue() {
+                    return Math.max(0, this.cartTotal - this.savingsUsed);
+                },
+
+                // Ce que le client règle maintenant
+                get payingNow() {
+                    if (this.isCreditSale) return 0;
+                    return this.isPartialPayment ? (parseFloat(this.amountPaid) || 0) : this.amountDue;
+                },
+
+                // Paiement mixte : les espèces sont le reste
+                get mixedCash() {
+                    return this.payingNow - (parseFloat(this.mixedCard) || 0) - (parseFloat(this.mixedMobile) || 0);
+                },
+
+                get mixedError() {
+                    if (this.paymentMethod !== 'mixed' || this.isCreditSale || this.payingNow <= 0) return '';
+                    const card = parseFloat(this.mixedCard) || 0, mobile = parseFloat(this.mixedMobile) || 0;
+                    if (card < 0 || mobile < 0) return 'Un montant ne peut pas être négatif.';
+                    if (card + mobile <= 0) return 'Indiquez la part payée par mobile money ou par carte.';
+                    if (this.mixedCash < 0) return 'C\'est plus que le montant à payer.';
+                    return '';
+                },
+
+                // Part attendue en espèces, pour calculer la monnaie
+                get cashDue() {
+                    if (this.paymentMethod === 'cash') return this.payingNow;
+                    return this.paymentMethod === 'mixed' ? Math.max(0, this.mixedCash) : 0;
+                },
+
+                // Il restera une dette, et personne n'est désigné
+                get needsCustomer() {
+                    return this.cart.length > 0 && !this.selectedCustomer && this.payingNow < this.amountDue
+                        && (this.isCreditSale || (this.isPartialPayment && this.payingNow > 0));
+                },
+
+                get canValidate() {
+                    if (this.cart.length === 0 || this.needsCustomer || this.mixedError) return false;
+                    if (this.isPartialPayment && (this.payingNow <= 0 || this.payingNow > this.amountDue)) return false;
+                    if (!this.isPartialPayment && !this.isCreditSale && this.cashDue > 0 && this.receivedAmount && this.changeAmount < 0) return false;
+                    return true;
+                },
+
+                // ── Opérations protégées contre les coupures ──
+                pendingKey: `pos_pending_${companyId}_${userId}`,
+
+                readPending() {
+                    try { return JSON.parse(localStorage.getItem(this.pendingKey)); } catch (e) { return null; }
+                },
+                savePending(pending) {
+                    this.pending = pending;
+                    this.pendingUnsure = false;
+                    this.pendingMessage = '';
+                    try { localStorage.setItem(this.pendingKey, JSON.stringify(pending)); } catch (e) { /* stockage indisponible */ }
+                },
+                clearPending() {
+                    this.pending = null;
+                    this.pendingUnsure = false;
+                    this.pendingMessage = '';
+                    try { localStorage.removeItem(this.pendingKey); } catch (e) { /* stockage indisponible */ }
+                },
+                newReference() {
+                    return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+                },
+
+                // Envoie l'opération en attente ; en cas de doute, la garde pour la renvoyer à l'identique
+                async sendPending() {
+                    const pending = this.pending;
+                    const data = await this.send(pending.url, pending.payload);
+                    if (data.success) {
+                        this.clearPending();
+                        this.finishOperation(pending, data);
+                    } else if (data.unsure || (data.expired && this.pendingUnsure)) {
+                        this.playError();
+                        this.pendingMessage = data.expired ? this.expiredMessage : (this.pendingUnsure ? 'Toujours pas de réponse. Vérifiez Internet, puis réessayez.' : '');
+                        this.pendingUnsure = true;
+                    } else {
+                        this.clearPending();
+                        this.playError();
+                        alert(data.expired ? this.expiredMessage : (data.message || 'L\'opération a été refusée.'));
+                    }
+                },
+                async retryPending() {
+                    if (this.pendingBusy || !this.pending) return;
+                    this.pendingBusy = true;
+                    await this.sendPending();
+                    this.pendingBusy = false;
+                },
+                // Avant d'abandonner, on vérifie que le serveur ne l'a pas déjà enregistrée
+                async abandonPending() {
+                    if (this.pendingBusy || !this.pending) return;
+                    this.pendingBusy = true;
+                    const pending = this.pending;
+                    const data = await this.send(`/api/pos/operations/${pending.payload.reference}`, null, 'GET');
+                    this.pendingBusy = false;
+                    if (!data.success) {
+                        this.pendingMessage = data.expired ? this.expiredMessage : 'Toujours pas de réponse. Attendez le retour d\'Internet avant d\'abandonner.';
+                        return;
+                    }
+                    this.clearPending();
+                    if (data.recorded) this.finishOperation(pending, data.recorded);
+                    else alert('Rien n\'a été enregistré. Vous pouvez recommencer.');
+                },
+                finishOperation(pending, data) {
+                    return pending.type === 'invoice' ? this.finishInvoice(data) : this.finishSale(pending.payload.items, data);
                 },
                 
                 // Enregistrer la vente
                 async processSale() {
-                    if (this.cart.length === 0 || this.processing) return;
-
-                    const soldItems = this.cart.map(item => ({
-                        product_id: item.id,
-                        quantity: item.quantity,
-                        price: item.price
-                    }));
+                    if (this.processing || this.pending || !this.canValidate) return;
 
                     this.processing = true;
-                    try {
-                        const payload = {
-                            items: soldItems,
-                            payment_method: this.paymentMethod,
-                            discount_percent: this.cartSubtotal > 0 ? (this.discountAmount / this.cartSubtotal * 100) : 0,
-                            delivery_status: this.deliveryStatus,
-                            total: this.cartTotal
+                    const payload = {
+                        reference: this.newReference(),
+                        items: this.cart.map(item => ({
+                            product_id: item.id,
+                            quantity: item.quantity,
+                            price: item.price
+                        })),
+                        payment_method: this.paymentMethod,
+                        discount_percent: this.cartSubtotal > 0 ? (this.discountAmount / this.cartSubtotal * 100) : 0,
+                        delivery_status: this.deliveryStatus,
+                        total: this.cartTotal,
+                        customer_id: this.selectedCustomer ? this.selectedCustomer.id : null
+                    };
+                    // « Partiel » du montant entier = vente payée : le serveur garde son propre total
+                    if (this.payingNow < this.amountDue) payload.amount_paid = this.payingNow;
+                    if (this.savingsUsed > 0) payload.savings_amount = this.savingsUsed;
+                    if (this.paymentMethod === 'mixed') {
+                        payload.payment_details = {
+                            cash: this.mixedCash,
+                            card: parseFloat(this.mixedCard) || 0,
+                            mobile: parseFloat(this.mixedMobile) || 0
                         };
-                        if (this.isCreditSale) {
-                            payload.amount_paid = 0;
-                        } else if (this.isPartialPayment && this.amountPaid !== '') {
-                            payload.amount_paid = parseFloat(this.amountPaid) || 0;
-                        }
-
-                        // Client + utilisation de l'épargne
-                        payload.customer_id = this.selectedCustomer ? this.selectedCustomer.id : null;
-                        const sav = parseFloat(this.savingsAmount) || 0;
-                        if (this.selectedCustomer && sav > 0) {
-                            payload.savings_amount = Math.min(sav, this.selectedCustomer.savings_balance, this.cartTotal);
-                        }
-
-                        const response = await fetch('/api/pos/sale', {
-                            method: 'POST',
-                            headers: this.getHeaders(),
-                            body: JSON.stringify(payload)
-                        });
-
-                        const data = await response.json();
-                        if (data.success) {
-                            this.playSuccess();
-                            this.lastSaleAmount = this.cartTotal;
-                            this.lastSaleDbId = data.sale_id || null;
-                            this.lastInvoiceNumber = data.invoice_number || null;
-                            this.lastEmcefResult = data.emcef || null;
-                            this.lastPaymentStatus = data.payment_status || 'paid';
-                            this.lastAmountPaid = (data.amount_paid ?? this.cartTotal);
-                            this.lastRemaining = data.remaining || 0;
-                            this.showSuccessModal = true;
-                            this.cart = [];
-                            this.discountValue = 0;
-                            this.receivedAmount = '';
-                            this.isPartialPayment = false;
-                            this.amountPaid = '';
-                            this.isCreditSale = false;
-                            this.deliveryStatus = 'delivered';
-                            this.selectedCustomer = null;
-                            this.customerSearch = '';
-                            this.customerResults = [];
-                            this.savingsAmount = '';
-                            this.sessionStats = data.session;
-
-                            // Mise à jour locale immédiate du stock affiché
-                            this.updateDisplayedStock(soldItems);
-
-                            // Puis rafraîchir depuis le serveur
-                            this.loadProducts();
-                        } else {
-                            this.playError();
-                            alert(data.message || 'Erreur lors de l\'enregistrement');
-                        }
-                    } catch (error) {
-                        this.playError();
-                        console.error('Erreur enregistrement vente:', error);
-                    } finally {
-                        this.processing = false;
                     }
+
+                    this.savePending({ type: 'sale', url: '/api/pos/sale', amount: this.cartTotal, payload });
+                    await this.sendPending();
+                    this.processing = false;
+                },
+
+                // La vente est enregistrée : ticket, puis caisse prête pour le client suivant
+                finishSale(soldItems, data) {
+                    this.playSuccess();
+                    this.lastSaleAmount = data.total;
+                    this.lastSaleDbId = data.sale_id || null;
+                    this.lastInvoiceNumber = data.invoice_number || null;
+                    this.lastEmcefResult = data.emcef || null;
+                    this.lastPaymentStatus = data.payment_status || 'paid';
+                    this.lastAmountPaid = data.amount_paid ?? data.total;
+                    this.lastRemaining = data.remaining || 0;
+                    this.showSuccessModal = true;
+                    this.clearCart();
+                    this.sessionStats = data.session;
+
+                    // Mise à jour locale immédiate du stock affiché
+                    this.updateDisplayedStock(soldItems);
+
+                    // Puis rafraîchir depuis le serveur
+                    this.loadProducts();
                 },
 
                 // Mise à jour immédiate du stock affiché après vente
@@ -2112,46 +2378,36 @@
                 },
 
                 async submitInvoicePayment() {
-                    if (!this.selectedInvoice || this.invoiceProcessing) return;
+                    if (!this.selectedInvoice || this.invoiceProcessing || this.pending) return;
                     const amount = parseFloat(this.invoiceAmount) || 0;
                     if (amount <= 0) return;
 
                     this.invoiceProcessing = true;
-                    try {
-                        const res = await fetch(`/api/pos/invoices/${this.selectedInvoice.id}/pay`, {
-                            method: 'POST',
-                            headers: this.getHeaders(),
-                            body: JSON.stringify({
-                                amount: amount,
-                                payment_method: this.invoicePaymentMethod
-                            })
-                        });
-                        const data = await res.json();
-                        if (data.success) {
-                            this.playSuccess();
-                            this.lastSaleAmount = amount;
-                            this.lastInvoiceNumber = data.invoice_number;
-                            this.lastPaymentStatus = data.payment_status;
-                            this.lastAmountPaid = data.amount_paid;
-                            this.lastRemaining = data.remaining;
-                            this.lastSaleDbId = this.selectedInvoice.id;
-                            this.lastEmcefResult = null;
-                            this.showSuccessModal = true;
-                            this.sessionStats = data.session;
-                            this.selectedInvoice = null;
-                            this.invoiceAmount = '';
-                            // Rafraîchir la liste des factures impayées
-                            this.searchInvoices();
-                        } else {
-                            this.playError();
-                            alert(data.message || 'Erreur lors de l\'encaissement');
-                        }
-                    } catch (e) {
-                        this.playError();
-                        console.error('Erreur encaissement:', e);
-                    } finally {
-                        this.invoiceProcessing = false;
-                    }
+                    this.savePending({
+                        type: 'invoice',
+                        url: `/api/pos/invoices/${this.selectedInvoice.id}/pay`,
+                        amount,
+                        payload: { reference: this.newReference(), amount, payment_method: this.invoicePaymentMethod }
+                    });
+                    await this.sendPending();
+                    this.invoiceProcessing = false;
+                },
+
+                finishInvoice(data) {
+                    this.playSuccess();
+                    this.lastSaleAmount = data.collected;
+                    this.lastInvoiceNumber = data.invoice_number;
+                    this.lastPaymentStatus = data.payment_status;
+                    this.lastAmountPaid = data.amount_paid;
+                    this.lastRemaining = data.remaining;
+                    this.lastSaleDbId = data.sale_id;
+                    this.lastEmcefResult = null;
+                    this.showSuccessModal = true;
+                    this.sessionStats = data.session;
+                    this.selectedInvoice = null;
+                    this.invoiceAmount = '';
+                    // Rafraîchir la liste des factures impayées
+                    this.searchInvoices();
                 },
 
                 // Formater le prix

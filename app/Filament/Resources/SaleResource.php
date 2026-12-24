@@ -1249,6 +1249,8 @@ class SaleResource extends Resource
                             'previous_hash', 
                             'created_at', 
                             'updated_at',
+                            // Propre à l'envoi de la caisse, unique par vente
+                            'pos_reference',
                             // Reset e-MCeF fields
                             'emcef_uid',
                             'emcef_submitted_at',

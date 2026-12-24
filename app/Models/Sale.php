@@ -46,6 +46,7 @@ class Sale extends Model
         'paid_at',
         'payment_method',
         'payment_details',
+        'pos_reference',
         'is_export',
         'discount_percent',
         'tax_percent',

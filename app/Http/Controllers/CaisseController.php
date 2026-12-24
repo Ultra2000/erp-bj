@@ -206,6 +206,68 @@ class CaisseController extends Controller
         return response()->json($customers);
     }
 
+    /**
+     * Ajoute un client depuis la caisse (vente à crédit ou partielle d'un nouveau client).
+     */
+    public function storeCustomer(Request $request)
+    {
+        if (!$this->userCan($request, 'pos.sell') || !$this->userCan($request, 'customers.create')) {
+            return response()->json(['success' => false, 'message' => 'Votre rôle ne permet pas de créer un client.'], 403);
+        }
+
+        $companyId = $this->getCompanyId($request);
+        $name = trim((string) $request->input('name'));
+        $phone = trim((string) $request->input('phone')) ?: null;
+
+        if ($name === '' || mb_strtolower($name) === 'client comptoir') {
+            return response()->json(['success' => false, 'message' => 'Écrivez le nom du client.'], 422);
+        }
+
+        $customers = \App\Models\Customer::withoutGlobalScopes();
+        if ($phone && $known = (clone $customers)->where('company_id', $companyId)->where('phone', $phone)->first()) {
+            return response()->json(['success' => false, 'message' => "Ce numéro est déjà celui de {$known->name} : cherchez ce client."], 422);
+        }
+
+        $customer = $customers->create([
+            'company_id' => $companyId,
+            'name' => mb_substr($name, 0, 255),
+            'phone' => $phone ? mb_substr($phone, 0, 50) : null,
+            'customer_type' => 'individual',
+        ]);
+
+        return response()->json(['success' => true, 'customer' => [
+            'id' => $customer->id,
+            'name' => $customer->name,
+            'phone' => $customer->phone,
+            'savings_balance' => 0,
+        ]]);
+    }
+
+    /**
+     * Une opération envoyée juste avant une coupure a-t-elle été enregistrée ?
+     */
+    public function checkOperation(Request $request, string $reference)
+    {
+        if (!$this->userCan($request, 'pos.sell') && !$this->userCan($request, 'pos.collect')) {
+            return response()->json(['success' => false, 'message' => 'Permission refusée'], 403);
+        }
+
+        $companyId = $this->getCompanyId($request);
+
+        return response()->json([
+            'success' => true,
+            'recorded' => $companyId ? $this->posService->findRecorded($companyId, $reference) : null,
+        ]);
+    }
+
+    /** Référence donnée par la caisse à l'opération, pour ne jamais la compter deux fois. */
+    protected function reference(Request $request): ?string
+    {
+        $reference = $request->input('reference');
+
+        return is_string($reference) && preg_match('/^[\w-]{16,64}$/', $reference) ? $reference : null;
+    }
+
     public function payInvoice(Request $request, int $id)
     {
         if (!$this->userCan($request, 'pos.collect')) {
@@ -215,6 +277,10 @@ class CaisseController extends Controller
         $companyId = $this->getCompanyId($request);
         if (!$companyId) {
             return response()->json(['success' => false, 'message' => 'Aucune entreprise sélectionnée'], 400);
+        }
+
+        if ($recorded = $this->posService->findRecorded($companyId, $this->reference($request))) {
+            return response()->json($recorded);
         }
 
         $session = $this->posService->getOpenSession($companyId, auth()->id());
@@ -228,7 +294,8 @@ class CaisseController extends Controller
             saleId: $id,
             amount: floatval($request->input('amount', 0)),
             paymentMethod: $request->input('payment_method', 'cash'),
-            paymentDetails: $request->input('payment_details')
+            paymentDetails: $request->input('payment_details'),
+            reference: $this->reference($request)
         );
 
         return response()->json($result, $result['success'] ? 200 : 400);
@@ -245,6 +312,10 @@ class CaisseController extends Controller
         $companyId = $this->getCompanyId($request);
         if (!$companyId) {
             return response()->json(['success' => false, 'message' => 'Aucune entreprise sélectionnée'], 400);
+        }
+
+        if ($recorded = $this->posService->findRecorded($companyId, $this->reference($request))) {
+            return response()->json($recorded);
         }
 
         $session = $this->posService->getOpenSession($companyId, auth()->id());
@@ -270,9 +341,10 @@ class CaisseController extends Controller
             warehouse: $warehouse,
             amountPaid: $request->has('amount_paid') ? floatval($request->input('amount_paid')) : null,
             deliveryStatus: $request->input('delivery_status') === 'to_deliver' ? 'to_deliver' : 'delivered',
-            savingsAmount: $request->filled('savings_amount') ? (int) $request->input('savings_amount') : null
+            savingsAmount: $request->filled('savings_amount') ? (int) $request->input('savings_amount') : null,
+            reference: $this->reference($request)
         );
 
-        return response()->json($result, $result['success'] ? 200 : 500);
+        return response()->json($result, $result['success'] ? 200 : 422);
     }
 }

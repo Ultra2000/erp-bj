@@ -144,6 +144,9 @@ class PosService
                 'cash_sales' => floatval($session->total_cash),
                 'card_sales' => floatval($session->total_card),
                 'mobile_sales' => floatval($session->total_mobile),
+                'other_sales' => floatval($session->total_other),
+                // Part des ventes que les clients doivent encore
+                'unpaid_sales' => max(0, round($session->total_sales - $session->total_cash - $session->total_card - $session->total_mobile - $session->total_other)),
                 'expected_cash' => floatval($session->expected_amount),
                 'counted' => $closingAmount,
                 'difference' => floatval($session->difference),
@@ -313,8 +316,13 @@ class PosService
         ?Warehouse $warehouse = null,
         ?float $amountPaid = null,
         string $deliveryStatus = 'delivered',
-        ?int $savingsAmount = null
+        ?int $savingsAmount = null,
+        ?string $reference = null
     ): array {
+        if ($recorded = $this->findRecorded($companyId, $reference)) {
+            return $recorded;
+        }
+
         if (empty($items)) {
             return ['success' => false, 'message' => 'Le panier est vide'];
         }
@@ -397,11 +405,11 @@ class PosService
             $sale = DB::transaction(function () use (
                 $companyId, $session, $company,
                 $paymentMethod, $paymentDetails, $customerId, $discountPercent,
-                $itemsToCreate, $totalHt, $totalVat, $totalTtc, $warehouse, $amountPaid, $deliveryStatus, $savingsAmount
+                $itemsToCreate, $totalHt, $totalVat, $totalTtc, $warehouse, $amountPaid, $deliveryStatus, $savingsAmount, $reference
             ) {
                 // Client comptoir par défaut
                 $resolvedCustomerId = $customerId;
-                $isWalkInCustomer = false;
+                $isWalkInCustomer = $customerId && Customer::withoutGlobalScopes()->whereKey($customerId)->where('email', 'walkin@pos.local')->exists();
                 if (!$resolvedCustomerId) {
                     $walkIn = Customer::withoutGlobalScopes()
                         ->where('company_id', $companyId)
@@ -436,22 +444,30 @@ class PosService
 
                 // Part réglée par le mode choisi (hors épargne)
                 $remainingToPay = max(0, $totalTtc - $savingsApplied);
-                $otherPaid = $amountPaid !== null ? min($amountPaid, $remainingToPay) : $remainingToPay;
+                $otherPaid = $amountPaid !== null ? max(0, min($amountPaid, $remainingToPay)) : $remainingToPay;
                 $effectiveAmountPaid = $savingsApplied + $otherPaid;
 
-                if ($effectiveAmountPaid <= 0) {
-                    $paymentStatus = 'unpaid';
-                } elseif ($effectiveAmountPaid >= $totalTtc) {
+                if ($effectiveAmountPaid >= $totalTtc) {
                     $paymentStatus = 'paid';
+                } elseif ($effectiveAmountPaid <= 0) {
+                    $paymentStatus = 'unpaid';
                 } else {
                     $paymentStatus = 'partial';
                 }
+
+                // Une dette sans nom ne peut être réclamée à personne
+                if ($paymentStatus !== 'paid' && $isWalkInCustomer) {
+                    throw new \DomainException('Choisissez le client : sans son nom, on ne saura pas qui doit payer le reste.');
+                }
+
+                $paymentDetails = $paymentMethod === 'mixed' ? $this->splitMixedPayment($paymentDetails, $otherPaid) : null;
 
                 $saleData = [
                     'company_id' => $companyId,
                     'customer_id' => $resolvedCustomerId,
                     'warehouse_id' => $warehouse?->id,
                     'cash_session_id' => $session->id,
+                    'pos_reference' => $reference,
                     'payment_method' => $paymentMethod,
                     'payment_details' => $paymentDetails,
                     'payment_status' => $paymentStatus,
@@ -549,30 +565,116 @@ class PosService
             $sale->refresh();
             $session->refresh();
 
-            return [
-                'success' => true,
-                'sale_id' => $sale->id,
-                'invoice_number' => $sale->invoice_number,
-                'total' => $sale->total,
-                'amount_paid' => (float) $sale->amount_paid,
-                'payment_status' => $sale->payment_status,
-                'remaining' => $sale->remaining_amount,
-                'emcef' => $emcefResult ? [
-                    'success' => $emcefResult['success'] ?? false,
-                    'nim' => $sale->emcef_nim,
-                    'code' => $sale->emcef_code_mecef,
-                    'error' => $emcefResult['error'] ?? null,
-                ] : null,
-                'session' => $this->formatSessionStats($session),
-            ];
+            return $this->saleResult($sale, $session, $emcefResult);
 
+        } catch (\DomainException $e) {
+            // Refus expliqué au caissier : ce n'est pas une panne
+            return ['success' => false, 'message' => $e->getMessage()];
         } catch (\Throwable $e) {
+            // La même vente envoyée deux fois en même temps : l'autre envoi l'a enregistrée
+            if ($recorded = $this->findRecorded($companyId, $reference)) {
+                return $recorded;
+            }
+
             \Log::error('PosService recordSale Error: ' . $e->getMessage(), [
                 'company_id' => $companyId,
                 'trace' => $e->getTraceAsString(),
             ]);
             return ['success' => false, 'message' => $e->getMessage()];
         }
+    }
+
+    /**
+     * Répartition d'un paiement mixte. Les parts carte et mobile sont exactes ;
+     * les espèces sont le reste, la monnaie rendue étant déjà déduite.
+     *
+     * @return array{cash: float, card: float, mobile: float}|null
+     */
+    protected function splitMixedPayment(?array $details, float $due): ?array
+    {
+        if ($due <= 0) {
+            return null;
+        }
+
+        $parts = array_map(fn (string $part) => round((float) ($details[$part] ?? 0)), ['cash' => 'cash', 'card' => 'card', 'mobile' => 'mobile']);
+
+        if (min($parts) < 0 || array_sum($parts) <= 0) {
+            throw new \DomainException('Paiement mixte : indiquez la part payée en espèces, par carte et par mobile money.');
+        }
+
+        $format = fn (float $amount) => number_format($amount, 0, ',', ' ') . ' F';
+
+        // Quelques francs d'écart viennent des arrondis de prix. Une somme trop courte
+        // n'est pas refusée : la caisse affiche les prix hors taxe sans la TVA ajoutée ici.
+        if ($parts['card'] + $parts['mobile'] > $due + 5) {
+            throw new \DomainException('Paiement mixte : la carte et le mobile money dépassent ' . $format($due) . '.');
+        }
+
+        $parts['card'] = min($parts['card'], $due);
+        $parts['mobile'] = min($parts['mobile'], $due - $parts['card']);
+        $parts['cash'] = $due - $parts['card'] - $parts['mobile'];
+
+        return $parts;
+    }
+
+    /**
+     * Retrouve une opération de caisse déjà enregistrée sous cette référence.
+     *
+     * Quand la connexion coupe, la caisse ne sait pas si son envoi est arrivé :
+     * elle le refait avec la même référence et reçoit le premier résultat.
+     */
+    public function findRecorded(int $companyId, ?string $reference): ?array
+    {
+        if (! $reference) {
+            return null;
+        }
+
+        $sale = Sale::withoutGlobalScopes()->where('company_id', $companyId)->where('pos_reference', $reference)->first();
+        if ($sale) {
+            return $this->saleResult($sale, CashSession::withoutGlobalScopes()->find($sale->cash_session_id));
+        }
+
+        $payment = Payment::withoutGlobalScopes()->where('company_id', $companyId)->where('pos_reference', $reference)->first();
+        $sale = $payment ? Sale::withoutGlobalScopes()->find($payment->payable_id) : null;
+
+        return $sale ? $this->invoiceResult($sale, CashSession::withoutGlobalScopes()->find($payment->cash_session_id), $payment) : null;
+    }
+
+    protected function saleResult(Sale $sale, CashSession $session, ?array $emcefResult = null): array
+    {
+        $emcefResult ??= $sale->emcef_nim ? ['success' => true] : null;
+
+        return [
+            'success' => true,
+            'sale_id' => $sale->id,
+            'invoice_number' => $sale->invoice_number,
+            'total' => $sale->total,
+            'amount_paid' => (float) $sale->amount_paid,
+            'payment_status' => $sale->payment_status,
+            'remaining' => $sale->remaining_amount,
+            'emcef' => $emcefResult ? [
+                'success' => $emcefResult['success'] ?? false,
+                'nim' => $sale->emcef_nim,
+                'code' => $sale->emcef_code_mecef,
+                'error' => $emcefResult['error'] ?? null,
+            ] : null,
+            'session' => $this->formatSessionStats($session),
+        ];
+    }
+
+    protected function invoiceResult(Sale $sale, CashSession $session, Payment $payment): array
+    {
+        return [
+            'success' => true,
+            'sale_id' => $sale->id,
+            'collected' => (float) $payment->amount,
+            'invoice_number' => $sale->invoice_number,
+            'total' => (float) $sale->total,
+            'amount_paid' => (float) $sale->amount_paid,
+            'payment_status' => $sale->payment_status,
+            'remaining' => $sale->remaining_amount,
+            'session' => $this->formatSessionStats($session),
+        ];
     }
 
     // ──────────────────────────────────────────────
@@ -652,8 +754,17 @@ class PosService
         int $saleId,
         float $amount,
         string $paymentMethod = 'cash',
-        ?array $paymentDetails = null
+        ?array $paymentDetails = null,
+        ?string $reference = null
     ): array {
+        if ($recorded = $this->findRecorded($companyId, $reference)) {
+            return $recorded;
+        }
+
+        if ($paymentMethod === 'mixed') {
+            return ['success' => false, 'message' => 'Encaissez chaque moyen de paiement séparément.'];
+        }
+
         $sale = Sale::withoutGlobalScopes()
             ->where('id', $saleId)
             ->where('company_id', $companyId)
@@ -702,7 +813,7 @@ class PosService
         }
 
         try {
-            DB::transaction(function () use ($sale, $session, $effectiveAmount, $paymentMethod, $paymentDetails, $companyId, $savingsCustomer) {
+            $payment = DB::transaction(function () use ($sale, $session, $effectiveAmount, $paymentMethod, $paymentDetails, $companyId, $savingsCustomer, $reference) {
                 if ($paymentMethod === 'savings' && $savingsCustomer) {
                     // Débite le solde d'épargne du client + journalise la transaction.
                     $savingsCustomer->spendSavings($effectiveAmount, [
@@ -711,8 +822,9 @@ class PosService
                         'reference' => $sale->invoice_number,
                         'notes' => 'Encaissement facture ' . $sale->invoice_number,
                     ]);
-                    Payment::create([
+                    $payment = Payment::create([
                         'company_id' => $companyId,
+                        'pos_reference' => $reference,
                         'payable_type' => Sale::class,
                         'payable_id' => $sale->id,
                         'amount' => $effectiveAmount,
@@ -724,8 +836,9 @@ class PosService
                         'notes' => 'Encaissement facture ' . $sale->invoice_number . ' (épargne)',
                     ]);
                 } else {
-                    Payment::create([
+                    $payment = Payment::create([
                         'company_id' => $companyId,
+                        'pos_reference' => $reference,
                         'payable_type' => Sale::class,
                         'payable_id' => $sale->id,
                         'amount' => $effectiveAmount,
@@ -738,29 +851,28 @@ class PosService
                     ]);
                 }
 
-                if ($paymentMethod !== 'mixed') {
-                    $sale->payment_method = $paymentMethod;
+                $sale->payment_method = $paymentMethod;
+                // Un acompte mixte garde sa répartition : la caisse qui l'a reçu en a besoin
+                if (! $sale->payments()->where('payment_method', 'mixed')->exists()) {
                     $sale->payment_details = $paymentDetails;
                 }
 
                 $sale->updatePaymentStatus();
                 $session->recalculate();
+
+                return $payment;
             });
 
             $sale->refresh();
             $session->refresh();
 
-            return [
-                'success' => true,
-                'invoice_number' => $sale->invoice_number,
-                'total' => (float) $sale->total,
-                'amount_paid' => (float) $sale->amount_paid,
-                'payment_status' => $sale->payment_status,
-                'remaining' => $sale->remaining_amount,
-                'session' => $this->formatSessionStats($session),
-            ];
+            return $this->invoiceResult($sale, $session, $payment);
 
         } catch (\Throwable $e) {
+            if ($recorded = $this->findRecorded($companyId, $reference)) {
+                return $recorded;
+            }
+
             \Log::error('PosService payInvoice Error: ' . $e->getMessage(), [
                 'sale_id' => $saleId,
                 'trace' => $e->getTraceAsString(),
