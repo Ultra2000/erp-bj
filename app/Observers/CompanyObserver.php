@@ -30,7 +30,7 @@ class CompanyObserver
                 'quotes.view', 'quotes.create', 'quotes.edit',
                 'deliveries.view', 'deliveries.create', 'deliveries.edit',
                 'pos.access', 'pos.sell', 'pos.collect', 'pos.session', 'pos.reports',
-                'warehouses.view', 'transfers.create', 'transfers.approve', 'inventory.manage',
+                'warehouses.view', 'transfers.view', 'transfers.create', 'transfers.approve', 'inventory.manage',
                 'employees.view', 'schedule.manage', 'leaves.manage', 'attendance.view',
                 'reports.view',
             ],
@@ -60,7 +60,7 @@ class CompanyObserver
             'permissions' => [
                 'products.view', 'products.stock',
                 'purchases.view',
-                'warehouses.view', 'transfers.create', 'inventory.manage',
+                'warehouses.view', 'transfers.view', 'transfers.create', 'inventory.manage',
             ],
         ],
         'user' => [

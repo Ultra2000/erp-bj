@@ -132,7 +132,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'pos.access', 'pos.sell', 'pos.collect', 'pos.session', 'pos.reports',
                 'tontine.manage',
                 'expenses.view', 'expenses.manage',
-                'warehouses.view', 'transfers.create', 'transfers.approve', 'inventory.manage',
+                'warehouses.view', 'transfers.view', 'transfers.create', 'transfers.approve', 'inventory.manage',
                 'employees.view', 'schedule.manage', 'leaves.manage', 'attendance.view',
                 'reports.view',
             ],
@@ -169,7 +169,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'permissions' => [
                 'products.view', 'products.stock',
                 'purchases.view',
-                'warehouses.view', 'transfers.create', 'inventory.manage',
+                'warehouses.view', 'transfers.view', 'transfers.create', 'inventory.manage',
             ],
         ],
         'comptable' => [

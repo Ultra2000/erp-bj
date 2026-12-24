@@ -26,18 +26,10 @@ class ReceiveStockTransfer extends Page
     {
         $this->record = $this->resolveRecord($record);
 
-        // Vérifier si l'utilisateur peut réceptionner ce transfert
-        $user = auth()->user();
-        $canReceive = $this->record->canBeReceived();
-        
-        if ($user && $user->hasWarehouseRestriction()) {
-            $canReceive = $canReceive && $user->hasAccessToWarehouse($this->record->destination_warehouse_id);
-        }
-
-        if (!$canReceive) {
+        if (! $this->record->canBeReceived() || ! StockTransferResource::allows($this->record, 'receive')) {
             Notification::make()
                 ->title('Ce transfert ne peut pas être réceptionné')
-                ->body('Vous n\'avez pas accès à l\'entrepôt de destination ou le transfert n\'est pas en transit.')
+                ->body('Vous n\'avez pas le droit de réceptionner dans cet entrepôt, ou le transfert n\'est pas en transit.')
                 ->danger()
                 ->send();
 
@@ -58,6 +50,9 @@ class ReceiveStockTransfer extends Page
 
     public function receive(): void
     {
+        // Le droit a pu être retiré pendant que la page était ouverte
+        abort_unless(StockTransferResource::allows($this->record, 'receive'), 403);
+
         try {
             $this->record->receive($this->quantities);
 

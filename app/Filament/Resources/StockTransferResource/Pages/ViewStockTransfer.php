@@ -11,39 +11,16 @@ class ViewStockTransfer extends ViewRecord
 {
     protected static string $resource = StockTransferResource::class;
 
-    /**
-     * Vérifie si l'utilisateur peut agir sur l'entrepôt source
-     */
-    protected function userCanActOnSource(): bool
+    protected function allows(string $step): bool
     {
-        $user = auth()->user();
-        if (!$user) return false;
-        if ($user->isAdmin()) return true;
-        if ($user->hasWarehouseRestriction()) {
-            return $user->hasAccessToWarehouse($this->record->source_warehouse_id);
-        }
-        return true;
-    }
-
-    /**
-     * Vérifie si l'utilisateur peut agir sur l'entrepôt destination
-     */
-    protected function userCanActOnDestination(): bool
-    {
-        $user = auth()->user();
-        if (!$user) return false;
-        if ($user->isAdmin()) return true;
-        if ($user->hasWarehouseRestriction()) {
-            return $user->hasAccessToWarehouse($this->record->destination_warehouse_id);
-        }
-        return true;
+        return StockTransferResource::allows($this->record, $step);
     }
 
     protected function getHeaderActions(): array
     {
         return [
             Actions\EditAction::make()
-                ->visible(fn () => in_array($this->record->status, ['draft', 'pending']) && $this->userCanActOnSource()),
+                ->visible(fn () => StockTransferResource::canEdit($this->record)),
             
             Actions\Action::make('submit')
                 ->label('Soumettre')
@@ -57,7 +34,7 @@ class ViewStockTransfer extends ViewRecord
                         ->success()
                         ->send();
                 })
-                ->visible(fn () => $this->record->status === 'draft' && $this->userCanActOnSource()),
+                ->visible(fn () => $this->record->status === 'draft' && $this->allows('operate')),
 
             Actions\Action::make('approve')
                 ->label('Approuver')
@@ -79,7 +56,7 @@ class ViewStockTransfer extends ViewRecord
                             ->send();
                     }
                 })
-                ->visible(fn () => $this->record->canBeApproved() && $this->userCanActOnSource()),
+                ->visible(fn () => $this->record->canBeApproved() && $this->allows('approve')),
 
             Actions\Action::make('ship')
                 ->label('Expédier')
@@ -103,14 +80,14 @@ class ViewStockTransfer extends ViewRecord
                             ->send();
                     }
                 })
-                ->visible(fn () => $this->record->canBeShipped() && $this->userCanActOnSource()),
+                ->visible(fn () => $this->record->canBeShipped() && $this->allows('operate')),
 
             Actions\Action::make('receive')
                 ->label('Réceptionner')
                 ->icon('heroicon-o-inbox-arrow-down')
                 ->color('success')
                 ->url(fn () => $this->getResource()::getUrl('receive', ['record' => $this->record]))
-                ->visible(fn () => $this->record->canBeReceived() && $this->userCanActOnDestination()),
+                ->visible(fn () => $this->record->canBeReceived() && $this->allows('receive')),
 
             Actions\Action::make('cancel')
                 ->label('Annuler')
@@ -137,7 +114,7 @@ class ViewStockTransfer extends ViewRecord
                             ->send();
                     }
                 })
-                ->visible(fn () => $this->record->canBeCancelled()),
+                ->visible(fn () => $this->record->canBeCancelled() && $this->allows('operate')),
 
             Actions\Action::make('print')
                 ->label('Imprimer')

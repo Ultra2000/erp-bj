@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class StockTransfer extends Model
 {
@@ -120,6 +121,34 @@ class StockTransfer extends Model
     }
 
     // Methods
+
+    /** Créer, soumettre, expédier, réceptionner, annuler : « Voir » ne suffit pas. */
+    public const OPERATE_RIGHTS = ['transfers.create', 'transfers.update', 'transfers.edit', 'transfers.approve', 'transfers.manage'];
+
+    public const APPROVE_RIGHTS = ['transfers.approve', 'transfers.manage'];
+
+    /** Qui peut agir sur un transfert peut forcément le voir. */
+    public const VIEW_RIGHTS = ['transfers.view', ...self::OPERATE_RIGHTS];
+
+    /**
+     * L'utilisateur a-t-il le droit et l'entrepôt voulus pour cette étape ?
+     * L'entreprise est précisée : le bon imprimé s'ouvre hors du panneau Filament.
+     */
+    public function allows(User $user, string $step): bool
+    {
+        [$rights, $warehouses] = match ($step) {
+            'view' => [self::VIEW_RIGHTS, [$this->source_warehouse_id, $this->destination_warehouse_id]],
+            'operate' => [self::OPERATE_RIGHTS, [$this->source_warehouse_id]],
+            'approve' => [self::APPROVE_RIGHTS, [$this->source_warehouse_id]],
+            'receive' => [self::OPERATE_RIGHTS, [$this->destination_warehouse_id]],
+        };
+
+        return $user->canAccessCompany($this->company_id)
+            && ($user->isAdminOf($this->company)
+                || ($user->hasAnyPermission($rights, $this->company)
+                    && $user->warehouses()->whereKey($warehouses)->exists()));
+    }
+
     public static function generateReference(int $companyId): string
     {
         $prefix = 'TR';
@@ -171,96 +200,137 @@ class StockTransfer extends Model
         return in_array($this->status, ['draft', 'pending', 'approved']);
     }
 
+    /** Tout ou rien, sur un statut relu et verrouillé : deux clics en même temps bougeraient le stock deux fois. */
+    private function transition(string $check, string $error, \Closure $apply): void
+    {
+        DB::transaction(function () use ($check, $error, $apply) {
+            static::withoutGlobalScopes()->whereKey($this->id)->lockForUpdate()->value('id');
+            $this->refresh();
+
+            if (! $this->{$check}()) {
+                throw new \Exception($error);
+            }
+
+            $apply();
+        });
+    }
+
     public function approve(?int $userId = null): void
     {
-        if (!$this->canBeApproved()) {
-            throw new \Exception('Ce transfert ne peut pas être approuvé.');
-        }
-
-        $this->update([
+        $this->transition('canBeApproved', 'Ce transfert ne peut pas être approuvé.', fn () => $this->update([
             'status' => 'approved',
             'approved_by' => $userId ?? auth()->id(),
-        ]);
+        ]));
     }
 
     public function ship(?int $userId = null): void
     {
-        if (!$this->canBeShipped()) {
-            throw new \Exception('Ce transfert ne peut pas être expédié.');
+        $this->transition('canBeShipped', 'Ce transfert ne peut pas être expédié.', function () use ($userId) {
+            $items = $this->items()->with('product')->get();
+
+            if ($items->isEmpty()) {
+                throw new \Exception('Ce transfert ne contient aucun produit.');
+            }
+
+            foreach ($items as $item) {
+                $this->takeFromSource($item);
+                $item->update(['quantity_shipped' => $item->quantity_requested]);
+            }
+
+            $this->update([
+                'status' => 'in_transit',
+                'shipped_date' => now(),
+                'shipped_by' => $userId ?? auth()->id(),
+            ]);
+        });
+    }
+
+    private function takeFromSource(StockTransferItem $item): void
+    {
+        $source = $this->sourceWarehouse;
+        $quantity = (float) $item->quantity_requested;
+        $reason = "Transfert {$this->reference} vers {$this->destinationWarehouse->name}";
+        $location = $item->source_location_id;
+
+        if ($source->allow_negative_stock || $source->getProductStock($item->product_id, $location) >= $quantity) {
+            $source->adjustStock($item->product_id, -$quantity, 'transfer_out', $reason, $location);
+
+            return;
         }
 
-        // Reserve stock in source warehouse
-        foreach ($this->items as $item) {
-            $item->update(['quantity_shipped' => $item->quantity_requested]);
-            
-            // Create stock movement for outgoing
-            $this->sourceWarehouse->adjustStock(
-                $item->product_id,
-                -$item->quantity_requested,
-                'transfer_out',
-                "Transfert {$this->reference} vers {$this->destinationWarehouse->name}",
-                $item->source_location_id
-            );
-        }
+        // Stock rangé dans des emplacements : on le prend comme pour une vente
+        $available = $location ? $source->getProductStock($item->product_id, $location) : $source->getProductStock($item->product_id);
+        $taken = $location || $available < $quantity
+            ? 0
+            : -collect($source->deductStockFIFO($item->product_id, $quantity, 'transfer_out', $reason))->sum('quantity');
 
-        $this->update([
-            'status' => 'in_transit',
-            'shipped_date' => now(),
-            'shipped_by' => $userId ?? auth()->id(),
-        ]);
+        if (round($taken - $quantity, 4) < 0) {
+            throw new \Exception(sprintf(
+                "%s : stock insuffisant dans %s (%s disponible, %s demandé). Rien n'a été expédié. Annulez ce transfert et refaites-le avec les bonnes quantités.",
+                $item->product?->name, $source->name, static::quantityLabel($available), static::quantityLabel($quantity),
+            ));
+        }
+    }
+
+    public static function quantityLabel(float $quantity): string
+    {
+        return rtrim(rtrim(number_format($quantity, 4, ',', ' '), '0'), ',');
     }
 
     public function receive(array $quantities, ?int $userId = null): void
     {
-        if (!$this->canBeReceived()) {
-            throw new \Exception('Ce transfert ne peut pas être réceptionné.');
-        }
+        $this->transition('canBeReceived', 'Ce transfert ne peut pas être réceptionné.', function () use ($quantities, $userId) {
+            $items = $this->items()->with('product')->get();
+            $anyReceived = false;
 
-        $allReceived = true;
-        $anyReceived = false;
+            foreach ($items as $item) {
+                $quantity = $quantities[$item->id] ?? 0;
+                $quantity = $quantity === '' ? 0 : $quantity;
+                $name = $item->product?->name;
 
-        foreach ($this->items as $item) {
-            $quantityReceived = $quantities[$item->id] ?? 0;
-            
-            if ($quantityReceived > 0) {
-                $item->quantity_received += $quantityReceived;
-                $item->save();
+                if (! is_numeric($quantity) || $quantity < 0) {
+                    throw new \Exception("{$name} : quantité reçue incorrecte. Rien n'a été enregistré.");
+                }
+                if (round($quantity - $item->pending_quantity, 4) > 0) {
+                    throw new \Exception(sprintf(
+                        "%s : vous ne pouvez pas recevoir plus que les %s en attente. Rien n'a été enregistré.",
+                        $name, static::quantityLabel($item->pending_quantity),
+                    ));
+                }
+                if ($quantity == 0) {
+                    continue;
+                }
 
-                // Create stock movement for incoming
+                $item->update(['quantity_received' => $item->quantity_received + $quantity]);
                 $this->destinationWarehouse->adjustStock(
                     $item->product_id,
-                    $quantityReceived,
+                    (float) $quantity,
                     'transfer_in',
                     "Transfert {$this->reference} depuis {$this->sourceWarehouse->name}",
                     $item->destination_location_id
                 );
-
                 $anyReceived = true;
             }
 
-            if ($item->quantity_received < $item->quantity_shipped) {
-                $allReceived = false;
+            if (! $anyReceived) {
+                throw new \Exception('Indiquez au moins une quantité reçue.');
             }
-        }
 
-        $status = $allReceived ? 'completed' : ($anyReceived ? 'partial' : $this->status);
+            $complete = $items->every(fn (StockTransferItem $item) => $item->is_complete);
 
-        $this->update([
-            'status' => $status,
-            'received_date' => $allReceived ? now() : $this->received_date,
-            'received_by' => $userId ?? auth()->id(),
-        ]);
+            $this->update([
+                'status' => $complete ? 'completed' : 'partial',
+                'received_date' => $complete ? now() : $this->received_date,
+                'received_by' => $userId ?? auth()->id(),
+            ]);
+        });
     }
 
     public function cancel(?string $reason = null): void
     {
-        if (!$this->canBeCancelled()) {
-            throw new \Exception('Ce transfert ne peut pas être annulé.');
-        }
-
-        $this->update([
+        $this->transition('canBeCancelled', 'Ce transfert ne peut pas être annulé.', fn () => $this->update([
             'status' => 'cancelled',
             'rejection_reason' => $reason,
-        ]);
+        ]));
     }
 }

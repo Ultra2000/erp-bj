@@ -282,7 +282,7 @@ Route::get('/verify/sale/{sale}', function (Request $request, Sale $sale) {
 Route::middleware('auth')->group(function () {
     Route::get('/stock-transfers/{transfer}/print', function (int $transfer) {
         $transfer = \App\Models\StockTransfer::withoutGlobalScopes()->findOrFail($transfer);
-        abort_unless(auth()->user()->canAccessCompany($transfer->company_id), 403);
+        abort_unless($transfer->allows(auth()->user(), 'view'), 403);
         return view('prints.stock-transfer', ['transfer' => $transfer->load(['sourceWarehouse', 'destinationWarehouse', 'items.product', 'requestedBy', 'approvedBy'])]);
     })->name('stock-transfers.print');
 

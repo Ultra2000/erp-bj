@@ -37,7 +37,32 @@ class StockTransferResource extends Resource
 
         $user = auth()->user();
         if (!$user) return false;
-        return $user->isAdmin() || $user->hasPermission('transfers.view');
+        return $user->isAdmin() || $user->hasAnyPermission(StockTransfer::VIEW_RIGHTS);
+    }
+
+    public static function canView($record): bool
+    {
+        return static::allows($record, 'view');
+    }
+
+    /** Une fois approuvé, un transfert ne se modifie plus. */
+    public static function canEdit($record): bool
+    {
+        return in_array($record->status, ['draft', 'pending']) && static::allows($record, 'operate');
+    }
+
+    /** Droit et entrepôt de l'utilisateur connecté pour une étape : view, operate, approve ou receive. */
+    public static function allows(StockTransfer $record, string $step): bool
+    {
+        return auth()->check() && $record->allows(auth()->user(), $step);
+    }
+
+    /** Stock total d'un produit dans l'entrepôt source, tous emplacements confondus. */
+    protected static function availableStock(mixed $productId, mixed $warehouseId): float
+    {
+        return $productId && $warehouseId
+            ? (float) \DB::table('product_warehouse')->where('product_id', $productId)->where('warehouse_id', $warehouseId)->sum('quantity')
+            : 0;
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -185,11 +210,7 @@ class StockTransferResource extends Resource
                                             $set('unit_cost', $product?->purchase_price ?? 0);
                                             
                                             $warehouseId = $get('../../source_warehouse_id');
-                                            $stock = \DB::table('product_warehouse')
-                                                ->where('product_id', $state)
-                                                ->where('warehouse_id', $warehouseId)
-                                                ->value('quantity') ?? 0;
-                                            $set('available_stock', $stock);
+                                            $set('available_stock', static::availableStock($state, $warehouseId));
                                         }
                                     })
                                     ->columnSpan(3),
@@ -203,6 +224,20 @@ class StockTransferResource extends Resource
                                     ->numeric()
                                     ->required()
                                     ->minValue(0.0001)
+                                    ->rule(fn (Forms\Get $get) => function (string $attribute, $value, \Closure $fail) use ($get) {
+                                        $productId = $get('product_id');
+                                        $warehouse = Warehouse::find($get('../../source_warehouse_id'));
+                                        if (!$productId || !$warehouse || $warehouse->allow_negative_stock) {
+                                            return;
+                                        }
+
+                                        // Le même produit peut être sur plusieurs lignes
+                                        $asked = collect($get('../../items'))->where('product_id', $productId)->sum(fn ($item) => (float) ($item['quantity_requested'] ?? 0));
+                                        $available = static::availableStock($productId, $warehouse->id);
+                                        if (round($asked - $available, 4) > 0) {
+                                            $fail('Stock insuffisant : ' . StockTransfer::quantityLabel($available) . ' disponible dans ' . $warehouse->name . '.');
+                                        }
+                                    })
                                     ->columnSpan(2),
                                 Forms\Components\TextInput::make('unit_cost')
                                     ->label('Coût unitaire')
@@ -338,7 +373,7 @@ class StockTransferResource extends Resource
                 Tables\Actions\ActionGroup::make([
                     Tables\Actions\ViewAction::make(),
                     Tables\Actions\EditAction::make()
-                        ->visible(fn (StockTransfer $record) => in_array($record->status, ['draft', 'pending'])),
+                        ->visible(fn (StockTransfer $record) => static::canEdit($record)),
                     Tables\Actions\Action::make('approve')
                         ->label('Approuver')
                         ->icon('heroicon-o-check-circle')
@@ -359,7 +394,7 @@ class StockTransferResource extends Resource
                                     ->send();
                             }
                         })
-                        ->visible(fn (StockTransfer $record) => $record->canBeApproved() && (auth()->user()?->isAdmin() || auth()->user()?->hasAccessToWarehouse($record->source_warehouse_id))),
+                        ->visible(fn (StockTransfer $record) => $record->canBeApproved() && static::allows($record, 'approve')),
                     Tables\Actions\Action::make('ship')
                         ->label('Expédier')
                         ->icon('heroicon-o-truck')
@@ -381,13 +416,13 @@ class StockTransferResource extends Resource
                                     ->send();
                             }
                         })
-                        ->visible(fn (StockTransfer $record) => $record->canBeShipped() && static::userCanShip($record)),
+                        ->visible(fn (StockTransfer $record) => $record->canBeShipped() && static::allows($record, 'operate')),
                     Tables\Actions\Action::make('receive')
                         ->label('Réceptionner')
                         ->icon('heroicon-o-inbox-arrow-down')
                         ->color('success')
                         ->url(fn (StockTransfer $record) => static::getUrl('receive', ['record' => $record]))
-                        ->visible(fn (StockTransfer $record) => $record->canBeReceived() && static::userCanReceive($record)),
+                        ->visible(fn (StockTransfer $record) => $record->canBeReceived() && static::allows($record, 'receive')),
                     Tables\Actions\Action::make('cancel')
                         ->label('Annuler')
                         ->icon('heroicon-o-x-circle')
@@ -413,7 +448,7 @@ class StockTransferResource extends Resource
                                     ->send();
                             }
                         })
-                        ->visible(fn (StockTransfer $record) => $record->canBeCancelled()),
+                        ->visible(fn (StockTransfer $record) => $record->canBeCancelled() && static::allows($record, 'operate')),
                     Tables\Actions\DeleteAction::make()
                         ->visible(fn (StockTransfer $record) => $record->status === 'draft'),
                 ]),
@@ -537,45 +572,5 @@ class StockTransferResource extends Resource
             'edit' => Pages\EditStockTransfer::route('/{record}/edit'),
             'receive' => Pages\ReceiveStockTransfer::route('/{record}/receive'),
         ];
-    }
-
-    /**
-     * Vérifie si l'utilisateur peut expédier ce transfert
-     * Seuls les utilisateurs ayant accès à l'entrepôt source peuvent expédier
-     */
-    protected static function userCanShip(StockTransfer $record): bool
-    {
-        $user = auth()->user();
-        if (!$user) return false;
-        
-        // Admin peut tout faire
-        if ($user->isAdmin()) return true;
-        
-        // Utilisateur restreint: doit avoir accès à l'entrepôt source
-        if ($user->hasWarehouseRestriction()) {
-            return $user->hasAccessToWarehouse($record->source_warehouse_id);
-        }
-        
-        return true;
-    }
-
-    /**
-     * Vérifie si l'utilisateur peut réceptionner ce transfert
-     * Seuls les utilisateurs ayant accès à l'entrepôt destination peuvent réceptionner
-     */
-    protected static function userCanReceive(StockTransfer $record): bool
-    {
-        $user = auth()->user();
-        if (!$user) return false;
-        
-        // Admin peut tout faire
-        if ($user->isAdmin()) return true;
-        
-        // Utilisateur restreint: doit avoir accès à l'entrepôt destination
-        if ($user->hasWarehouseRestriction()) {
-            return $user->hasAccessToWarehouse($record->destination_warehouse_id);
-        }
-        
-        return true;
     }
 }

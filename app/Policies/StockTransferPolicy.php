@@ -14,12 +14,7 @@ class StockTransferPolicy extends BasePolicy
      */
     public function viewAny(User $user): bool
     {
-        // Les utilisateurs avec accès entrepôt peuvent voir les transferts
-        if ($user->hasWarehouseRestriction() && !empty($user->accessibleWarehouseIds())) {
-            return true;
-        }
-        
-        return parent::viewAny($user);
+        return $user->hasAnyPermission(StockTransfer::VIEW_RIGHTS);
     }
 
     /**
@@ -27,26 +22,7 @@ class StockTransferPolicy extends BasePolicy
      */
     public function view(User $user, $model): bool
     {
-        // Utilisateur restreint: peut voir si source ou destination
-        if ($user->hasWarehouseRestriction()) {
-            return $user->hasAccessToWarehouse($model->source_warehouse_id) 
-                || $user->hasAccessToWarehouse($model->destination_warehouse_id);
-        }
-        
-        return parent::view($user, $model);
-    }
-
-    /**
-     * Créer un transfert
-     */
-    public function create(User $user): bool
-    {
-        // Les utilisateurs avec accès entrepôt peuvent créer des transferts
-        if ($user->hasWarehouseRestriction() && !empty($user->accessibleWarehouseIds())) {
-            return true;
-        }
-        
-        return parent::create($user);
+        return $model->allows($user, 'view');
     }
 
     /**
@@ -54,17 +30,8 @@ class StockTransferPolicy extends BasePolicy
      */
     public function update(User $user, $model): bool
     {
-        // Seuls les transferts draft/pending peuvent être modifiés
-        if (!in_array($model->status, ['draft', 'pending'])) {
-            return false;
-        }
-        
-        // Utilisateur restreint: doit avoir accès à l'entrepôt source
-        if ($user->hasWarehouseRestriction()) {
-            return $user->hasAccessToWarehouse($model->source_warehouse_id);
-        }
-        
-        return parent::update($user, $model);
+        // Une fois approuvé, un transfert ne se modifie plus
+        return in_array($model->status, ['draft', 'pending']) && $model->allows($user, 'operate');
     }
 
     /**
