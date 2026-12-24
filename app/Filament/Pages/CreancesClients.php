@@ -79,6 +79,7 @@ class CreancesClients extends Page implements HasTable
                 ->label('Export PDF')
                 ->icon('heroicon-o-document-arrow-down')
                 ->color('danger')
+                ->visible(fn () => \App\Support\Reports::canView())
                 ->url(fn () => route('reports.receivables.pdf', ['company' => $companyId]))
                 ->openUrlInNewTab(),
 
@@ -86,6 +87,7 @@ class CreancesClients extends Page implements HasTable
                 ->label('Export Excel')
                 ->icon('heroicon-o-table-cells')
                 ->color('success')
+                ->visible(fn () => \App\Support\Reports::canView())
                 ->url(fn () => route('reports.receivables.excel', ['company' => $companyId])),
         ];
     }

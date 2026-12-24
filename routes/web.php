@@ -299,28 +299,42 @@ use App\Http\Controllers\AccountingReportController;
 use App\Http\Controllers\ReceivablesReportController;
 
 Route::middleware(['auth', EnsureCompanyAccess::class])->prefix('reports')->group(function () {
-    // Créances clients
-    Route::get('/receivables/pdf', [ReceivablesReportController::class, 'pdf'])->name('reports.receivables.pdf');
-    Route::get('/receivables/excel', [ReceivablesReportController::class, 'excel'])->name('reports.receivables.excel');
+    // Le droit exigé par famille est défini dans App\Support\Reports
 
-    // Rapports de stock
-    Route::get('/stock-status/{companyId?}', [StockReportController::class, 'stockStatus'])->name('reports.stock-status');
-    Route::get('/stock-status-preview/{companyId?}', [StockReportController::class, 'stockStatusPreview'])->name('reports.stock-status.preview');
-    Route::get('/stock-movements/{companyId?}', [StockReportController::class, 'stockMovements'])->name('reports.stock-movements');
-    Route::get('/inventory-export/{companyId?}', [StockReportController::class, 'exportInventory'])->name('reports.inventory-export');
-    
-    // Rapports comptables
-    Route::get('/financial/{companyId?}', [AccountingReportController::class, 'financialReport'])->name('reports.financial');
-    Route::get('/financial-preview/{companyId?}', [AccountingReportController::class, 'financialReportPreview'])->name('reports.financial.preview');
-    Route::get('/sales-journal/{companyId?}', [AccountingReportController::class, 'salesJournal'])->name('reports.sales-journal');
-    Route::get('/purchases-journal/{companyId?}', [AccountingReportController::class, 'purchasesJournal'])->name('reports.purchases-journal');
-    Route::get('/vat-report/{companyId?}', [AccountingReportController::class, 'vatReport'])->name('reports.vat-report');
-    Route::get('/sales-profit/{companyId?}', [AccountingReportController::class, 'profitReport'])->name('reports.profit');
-    Route::get('/tontine-overview/{company?}', [\App\Http\Controllers\TontineReportController::class, 'export'])->name('tontine.export');
+    // Finance : droit « Voir les rapports »
+    Route::middleware(EnsureCompanyAccess::class . ':finance')->group(function () {
+        Route::get('/receivables/pdf', [ReceivablesReportController::class, 'pdf'])->name('reports.receivables.pdf');
+        Route::get('/receivables/excel', [ReceivablesReportController::class, 'excel'])->name('reports.receivables.excel');
+        Route::get('/financial/{companyId?}', [AccountingReportController::class, 'financialReport'])->name('reports.financial');
+        Route::get('/financial-preview/{companyId?}', [AccountingReportController::class, 'financialReportPreview'])->name('reports.financial.preview');
+        Route::get('/sales-journal/{companyId?}', [AccountingReportController::class, 'salesJournal'])->name('reports.sales-journal');
+        Route::get('/purchases-journal/{companyId?}', [AccountingReportController::class, 'purchasesJournal'])->name('reports.purchases-journal');
+        Route::get('/vat-report/{companyId?}', [AccountingReportController::class, 'vatReport'])->name('reports.vat-report');
+        Route::get('/sales-profit/{companyId?}', [AccountingReportController::class, 'profitReport'])->name('reports.profit');
+        Route::get('/sellers-ranking/{companyId?}', [AccountingReportController::class, 'sellersRanking'])->name('reports.sellers');
+        Route::get('/customers-ranking/{companyId?}', [AccountingReportController::class, 'customersRanking'])->name('reports.customers');
+    });
+
+    // Stock : droit « Voir les rapports » ou « Voir les produits »
+    Route::middleware(EnsureCompanyAccess::class . ':stock')->group(function () {
+        Route::get('/stock-status/{companyId?}', [StockReportController::class, 'stockStatus'])->name('reports.stock-status');
+        Route::get('/stock-status-preview/{companyId?}', [StockReportController::class, 'stockStatusPreview'])->name('reports.stock-status.preview');
+        Route::get('/stock-movements/{companyId?}', [StockReportController::class, 'stockMovements'])->name('reports.stock-movements');
+        Route::get('/inventory-export/{companyId?}', [StockReportController::class, 'exportInventory'])->name('reports.inventory-export');
+    });
+
+    // Tontine : rôles qui gèrent la tontine
+    Route::middleware(EnsureCompanyAccess::class . ':tontine')->group(function () {
+        Route::get('/tontine-overview/{company?}', [\App\Http\Controllers\TontineReportController::class, 'export'])->name('tontine.export');
+        Route::get('/tontine-movements/{company?}', [\App\Http\Controllers\TontineReportController::class, 'movements'])->name('reports.savings-movements');
+        Route::get('/tontine-summary/{company?}', [\App\Http\Controllers\TontineReportController::class, 'summary'])->name('reports.tontine-summary');
+    });
+
+    // Dépenses : droit « Voir » ou « Gérer les dépenses »
+    Route::middleware(EnsureCompanyAccess::class . ':depenses')->group(function () {
+        Route::get('/expenses/{company?}', [\App\Http\Controllers\ExpenseReportController::class, 'export'])->name('reports.expenses');
+    });
+
+    // Relevé d'un client : contrôlé dans le contrôleur (zones de l'agent)
     Route::get('/tontine-statement/{customer}', [\App\Http\Controllers\TontineReportController::class, 'statement'])->name('tontine.statement');
-    Route::get('/tontine-movements/{company?}', [\App\Http\Controllers\TontineReportController::class, 'movements'])->name('reports.savings-movements');
-    Route::get('/tontine-summary/{company?}', [\App\Http\Controllers\TontineReportController::class, 'summary'])->name('reports.tontine-summary');
-    Route::get('/sellers-ranking/{companyId?}', [AccountingReportController::class, 'sellersRanking'])->name('reports.sellers');
-    Route::get('/customers-ranking/{companyId?}', [AccountingReportController::class, 'customersRanking'])->name('reports.customers');
-    Route::get('/expenses/{company?}', [\App\Http\Controllers\ExpenseReportController::class, 'export'])->name('reports.expenses');
 });

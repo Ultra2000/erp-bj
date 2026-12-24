@@ -105,7 +105,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // Administration
         ['name' => 'Gérer les utilisateurs', 'slug' => 'users.manage', 'description' => 'Peut gérer les utilisateurs', 'module' => 'admin', 'action' => 'manage'],
         ['name' => 'Gérer les rôles', 'slug' => 'roles.manage', 'description' => 'Peut gérer les rôles et permissions', 'module' => 'admin', 'action' => 'manage'],
-        ['name' => 'Voir les rapports', 'slug' => 'reports.view', 'description' => 'Peut consulter tous les rapports', 'module' => 'admin', 'action' => 'view'],
+        ['name' => 'Voir les rapports', 'slug' => 'reports.view', 'description' => 'Peut ouvrir les rapports : financier, bénéfices, TVA, journaux, classements, créances, stock', 'module' => 'reports', 'action' => 'view'],
         ['name' => 'Paramètres entreprise', 'slug' => 'settings.manage', 'description' => 'Peut modifier les paramètres de l\'entreprise', 'module' => 'admin', 'action' => 'manage'],
     ];
 

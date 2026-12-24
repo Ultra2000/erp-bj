@@ -171,6 +171,7 @@ class SaverResource extends Resource
                     ->label('Relevé PDF')
                     ->icon('heroicon-o-document-text')
                     ->color('gray')
+                    ->visible(fn () => Tontine::canCollect())
                     ->modalHeading('Relevé de compte épargne')
                     ->modalSubmitActionLabel('Générer le PDF')
                     ->form([

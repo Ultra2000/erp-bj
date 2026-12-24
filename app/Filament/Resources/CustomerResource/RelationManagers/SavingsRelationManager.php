@@ -201,6 +201,7 @@ class SavingsRelationManager extends RelationManager
                     ->label('Relevé PDF')
                     ->icon('heroicon-o-document-text')
                     ->color('info')
+                    ->visible(fn () => \App\Support\Reports::canViewStatement($customer))
                     ->modalHeading('Relevé de compte épargne')
                     ->modalSubmitActionLabel('Générer le PDF')
                     ->form([

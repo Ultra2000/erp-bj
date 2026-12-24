@@ -34,15 +34,12 @@ class AccountingReports extends Page implements HasForms
 
     public static function shouldRegisterNavigation(): bool
     {
-        if (static::isCashierUser()) {
-            return false;
-        }
-        return \Filament\Facades\Filament::getTenant()?->isModuleEnabled('accounting') ?? false;
+        return static::canAccess();
     }
 
     public static function canAccess(): bool
     {
-        if (static::isCashierUser()) {
+        if (static::isCashierUser() || ! \App\Support\Reports::canView()) {
             return false;
         }
         return \Filament\Facades\Filament::getTenant()?->isModuleEnabled('accounting') ?? false;

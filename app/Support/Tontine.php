@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Company;
 use App\Models\User;
 
 /**
@@ -14,16 +15,12 @@ class Tontine
      * Admin/super, ou permission dédiée tontine.manage, ou pos.collect
      * (compatibilité : les caissiers/managers existants gardent l'accès).
      */
-    public static function canManage(?User $user = null): bool
+    public static function canManage(?User $user = null, ?Company $company = null): bool
     {
         $user ??= auth()->user();
 
-        return $user && (
-            $user->is_super_admin
-            || $user->isAdmin()
-            || $user->hasPermission('tontine.manage')
-            || $user->hasPermission('pos.collect')
-        );
+        // Admin et super admin compris (voir HasRoles::hasPermission)
+        return $user && $user->hasAnyPermission(['tontine.manage', 'pos.collect'], $company);
     }
 
     /**

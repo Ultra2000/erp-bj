@@ -193,7 +193,7 @@ class RegisterCompany extends RegisterTenant
             // Administration
             ['name' => 'Gérer les utilisateurs', 'slug' => 'users.manage', 'module' => 'admin', 'action' => 'manage'],
             ['name' => 'Gérer les rôles', 'slug' => 'roles.manage', 'module' => 'admin', 'action' => 'manage'],
-            ['name' => 'Voir les rapports', 'slug' => 'reports.view', 'module' => 'admin', 'action' => 'view'],
+            ['name' => 'Voir les rapports', 'slug' => 'reports.view', 'module' => 'reports', 'action' => 'view'],
             ['name' => 'Paramètres entreprise', 'slug' => 'settings.manage', 'module' => 'admin', 'action' => 'manage'],
         ];
 

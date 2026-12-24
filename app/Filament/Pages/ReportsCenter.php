@@ -11,6 +11,7 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
 use Filament\Facades\Filament;
 use App\Models\Warehouse;
+use App\Support\Reports;
 
 class ReportsCenter extends Page implements HasForms
 {
@@ -32,17 +33,13 @@ class ReportsCenter extends Page implements HasForms
 
     public static function shouldRegisterNavigation(): bool
     {
-        if (static::isCashierUser()) {
-            return false;
-        }
-        $company = Filament::getTenant();
-        if (!$company) return true;
-        return $company->isModuleEnabled('accounting');
+        return static::canAccess();
     }
 
     public static function canAccess(): bool
     {
-        if (static::isCashierUser()) {
+        // Les cartes affichées dépendent ensuite du droit (voir la vue)
+        if (static::isCashierUser() || ! Reports::canViewStock()) {
             return false;
         }
         $company = Filament::getTenant();

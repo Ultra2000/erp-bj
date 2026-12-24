@@ -30,8 +30,7 @@ class CustomersRanking extends Page
 
     public static function canAccess(): bool
     {
-        $user = auth()->user();
-        return $user && ($user->is_super_admin || $user->isAdmin() || $user->hasPermission('reports.view'));
+        return \App\Support\Reports::canView();
     }
 
     public function getCompanyId(): ?int

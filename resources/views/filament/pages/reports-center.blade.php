@@ -50,6 +50,7 @@
                 </div>
             </div>
 
+            @if(\App\Support\Reports::canView())
             {{-- Carte Synthèse d'activité --}}
             <div style="background: white; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); overflow: hidden; border: 1px solid #e5e7eb;" class="dark:!bg-gray-800 dark:!border-gray-700">
                 <div style="background: #8b5cf6; padding: 1rem;">
@@ -233,6 +234,7 @@
                     </a>
                 </div>
             </div>
+            @endif
         </div>
 
         {{-- Section Rapports Rapides --}}
@@ -253,6 +255,7 @@
                     </div>
                 </a>
                 
+                @if(\App\Support\Reports::canView())
                 <a href="{{ route('reports.financial', ['companyId' => $this->getCompanyId(), 'start_date' => now()->startOfMonth()->toDateString(), 'end_date' => now()->toDateString()]) }}" 
                    target="_blank"
                    style="display: flex; align-items: center; gap: 0.75rem; padding: 1rem; background: #f5f3ff; border-radius: 0.75rem; text-decoration: none; transition: background 0.2s;"
@@ -285,6 +288,7 @@
                         <p style="font-size: 0.75rem; color: #6b7280;" class="dark:!text-gray-400">Mois en cours</p>
                     </div>
                 </a>
+                @endif
             </div>
         </div>
 

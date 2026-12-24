@@ -7,6 +7,7 @@ use App\Filament\Pages\TontineReports;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\SavingsTransaction;
+use App\Support\Reports;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
@@ -45,11 +46,7 @@ class TontineReportController extends Controller
     public function statement(Request $request, int $customer)
     {
         $cust = Customer::withoutGlobalScopes()->findOrFail($customer);
-
-        $user = auth()->user();
-        if (! $user->is_super_admin && ! $user->companies()->where('companies.id', $cust->company_id)->exists()) {
-            abort(403);
-        }
+        abort_unless(Reports::canViewStatement($cust), 403, 'Votre rôle ne donne pas accès à ce relevé.');
 
         $company = Company::find($cust->company_id);
 

@@ -31,6 +31,7 @@ class ListSavingsTransactions extends ListRecords
                 ->label('Export PDF')
                 ->icon('heroicon-o-document-arrow-down')
                 ->color('danger')
+                ->visible(fn () => \App\Support\Tontine::canManage())
                 ->form([
                     Forms\Components\DatePicker::make('from')->label('Du')->default(now()->startOfMonth())->required(),
                     Forms\Components\DatePicker::make('until')->label('Au')->default(now())->required(),
