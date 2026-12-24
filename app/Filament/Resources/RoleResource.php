@@ -163,8 +163,8 @@ class RoleResource extends Resource
 
     protected static function buildPermissionSections(): array
     {
-        // « expenses » n'est pas dans modules() : cette liste sert aussi à générer des droits CRUD
-        $modules = Permission::modules() + ['expenses' => 'Dépenses'];
+        // Ces modules ne sont pas dans modules() : cette liste sert aussi à générer des droits CRUD
+        $modules = Permission::modules() + ['expenses' => 'Dépenses', 'tontine' => 'Tontine / Épargne'];
         $groups = Permission::moduleGroups();
         $allPermissions = Permission::all();
 
@@ -189,6 +189,9 @@ class RoleResource extends Resource
                     ->relationship('permissions', 'name', fn ($query) => $query->where('module', $module))
                     ->options($options)
                     ->descriptions($descriptions)
+                    ->helperText($module === 'tontine'
+                        ? 'Un rôle qui a le droit « Encaisser une facture » (Caisse) gère déjà la tontine, même sans cocher « Gérer ».'
+                        : null)
                     ->columns(2)
                     ->bulkToggleable();
             }
@@ -199,6 +202,7 @@ class RoleResource extends Resource
                     ->collapsible()
                     ->icon(match ($groupLabel) {
                         'Ventes & Clients' => 'heroicon-o-shopping-cart',
+                        'Tontine & Épargne' => 'heroicon-o-banknotes',
                         'Stocks & Achats' => 'heroicon-o-cube',
                         'Comptabilité & Finance' => 'heroicon-o-calculator',
                         'Ressources Humaines' => 'heroicon-o-user-group',

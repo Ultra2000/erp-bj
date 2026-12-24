@@ -55,6 +55,7 @@ class Permission extends Model
     {
         return [
             'Ventes & Clients' => ['sales', 'customers', 'quotes', 'deliveries', 'pos'],
+            'Tontine & Épargne' => ['tontine'],
             'Stocks & Achats' => ['products', 'purchases', 'suppliers', 'warehouses', 'transfers', 'inventory'],
             'Comptabilité & Finance' => ['accounting', 'banking', 'expenses'],
             'Ressources Humaines' => ['hr', 'employees'],

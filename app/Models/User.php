@@ -7,6 +7,7 @@ use App\Models\Traits\HasRoles;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasTenants;
 use Filament\Panel; 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -223,6 +224,22 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     public function isTontinier(): bool
     {
         return $this->hasRole('tontinier');
+    }
+
+    /**
+     * Agents de collecte d'une entreprise : rôle « Tontinier », ou rôle ayant le
+     * droit de collecte sans être un rôle de bureau (voir Tontine::canManage).
+     */
+    public function scopeTontiniersOf(Builder $query, ?int $companyId): Builder
+    {
+        return $query->whereHas('roles', fn ($r) => $r
+            ->where('model_has_roles.company_id', $companyId)
+            ->where(fn ($q) => $q
+                ->where('roles.slug', 'tontinier')
+                ->orWhere(fn ($q) => $q
+                    ->whereNotIn('roles.slug', ['admin', 'administrateur'])
+                    ->whereHas('permissions', fn ($p) => $p->where('slug', 'tontine.collect'))
+                    ->whereDoesntHave('permissions', fn ($p) => $p->whereIn('slug', ['tontine.manage', 'pos.collect'])))));
     }
 
     /**

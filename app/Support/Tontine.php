@@ -75,8 +75,8 @@ class Tontine
             return null;
         }
 
-        // Tontinier : uniquement ses zones.
-        if ($user->isTontinier()) {
+        // Tontinier, ou tout rôle ayant le droit de collecte : uniquement ses zones.
+        if ($user->isTontinier() || $user->hasPermission('tontine.collect')) {
             return $user->tontinierZoneIds();
         }
 

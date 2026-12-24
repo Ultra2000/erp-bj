@@ -62,7 +62,7 @@ class ZoneResource extends Resource
                         ->label('Zone active')->default(true),
                 ])->columns(2),
             Forms\Components\Section::make('Tontiniers affectés')
-                ->description('Les agents de collecte qui couvrent cette zone (rôle Tontinier).')
+                ->description('Les agents de collecte qui couvrent cette zone (rôle Tontinier, ou rôle avec le droit « Collecter la tontine »).')
                 ->schema([
                     Forms\Components\Select::make('tontiniers')
                         ->label('Tontiniers')
@@ -70,13 +70,11 @@ class ZoneResource extends Resource
                         ->relationship(
                             'tontiniers',
                             'name',
-                            fn (Builder $query) => $query->whereHas('roles', fn (Builder $r) => $r
-                                ->where('roles.slug', 'tontinier')
-                                ->where('model_has_roles.company_id', Filament::getTenant()?->id))
+                            fn (Builder $query) => $query->tontiniersOf(Filament::getTenant()?->id)
                         )
                         ->preload()
                         ->searchable()
-                        ->helperText('Seuls les utilisateurs ayant le rôle « Tontinier » apparaissent ici.'),
+                        ->helperText('Seuls apparaissent les utilisateurs ayant le rôle « Tontinier » ou le droit « Collecter la tontine (terrain) ».'),
                 ]),
         ]);
     }

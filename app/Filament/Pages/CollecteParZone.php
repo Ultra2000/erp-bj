@@ -114,7 +114,7 @@ class CollecteParZone extends Page
         $monthByAgent = $depByAgent($startMonth);
 
         $agents = User::query()
-            ->whereHas('roles', fn ($r) => $r->where('roles.slug', 'tontinier')->where('model_has_roles.company_id', $companyId))
+            ->tontiniersOf($companyId)
             ->with('zones:id,name,company_id')
             ->orderBy('name')
             ->get();

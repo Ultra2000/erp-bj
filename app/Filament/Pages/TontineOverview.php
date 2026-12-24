@@ -152,7 +152,7 @@ class TontineOverview extends Page
 
         // Top tontiniers : collecte (dépôts) du mois, par agent.
         $tontinierIds = User::query()
-            ->whereHas('roles', fn ($r) => $r->where('roles.slug', 'tontinier')->where('model_has_roles.company_id', $companyId))
+            ->tontiniersOf($companyId)
             ->pluck('id');
 
         $depRows = SavingsTransaction::withoutGlobalScopes()
