@@ -12,6 +12,7 @@ class PurchaseInvoiceController extends Controller
     public function generate(int $purchase)
     {
         $purchase = Purchase::withoutGlobalScopes()->findOrFail($purchase);
+        abort_unless(auth()->user()->canAccessCompany($purchase->company_id), 403);
 
         if ($purchase->company) {
             Filament::setTenant($purchase->company);
@@ -37,6 +38,7 @@ class PurchaseInvoiceController extends Controller
     public function preview(int $purchase)
     {
         $purchase = Purchase::withoutGlobalScopes()->findOrFail($purchase);
+        abort_unless(auth()->user()->canAccessCompany($purchase->company_id), 403);
 
         if ($purchase->company) {
             Filament::setTenant($purchase->company);

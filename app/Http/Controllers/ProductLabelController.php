@@ -25,7 +25,10 @@ class ProductLabelController extends Controller
             }
         }
 
-        $products = Product::whereIn('id', $ids)->get();
+        $user = $request->user();
+        $products = Product::whereIn('id', $ids)
+            ->when(! $user->is_super_admin, fn ($q) => $q->whereIn('company_id', $user->companies()->select('companies.id')))
+            ->get();
         if ($products->isEmpty()) {
             abort(404, 'Aucun produit trouvé');
         }

@@ -88,6 +88,21 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     }
 
     /**
+     * L'utilisateur fait-il partie de cette entreprise ? (le super admin a accès à toutes)
+     * À vérifier hors du panneau Filament, où rien ne filtre par entreprise.
+     */
+    public function canAccessCompany(mixed $companyId): bool
+    {
+        // Entier strict : « 12abc » ne doit pas être lu 12 par MySQL après la vérification
+        if (! is_int($companyId) && ! (is_string($companyId) && ctype_digit($companyId))) {
+            return false;
+        }
+
+        return $this->is_super_admin
+            || $this->companies()->where('companies.id', (int) $companyId)->exists();
+    }
+
+    /**
      * Vérifie si l'utilisateur est admin de l'entreprise courante
      * Utilise maintenant le système de rôles basé sur les tables
      */

@@ -11,6 +11,8 @@ class QuotePdfController extends Controller
 {
     public function download(Quote $quote)
     {
+        abort_unless(auth()->user()->canAccessCompany($quote->company_id), 403);
+
         if ($quote->company) {
             Filament::setTenant($quote->company);
         }
@@ -31,6 +33,8 @@ class QuotePdfController extends Controller
 
     public function stream(Quote $quote)
     {
+        abort_unless(auth()->user()->canAccessCompany($quote->company_id), 403);
+
         if ($quote->company) {
             Filament::setTenant($quote->company);
         }

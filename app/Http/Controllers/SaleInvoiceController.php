@@ -17,13 +17,7 @@ class SaleInvoiceController extends Controller
     {
         $sale = Sale::withoutGlobalScopes()->findOrFail($id);
 
-        $user = auth()->user();
-        if ($user && method_exists($user, 'companies')) {
-            $companyIds = $user->companies()->pluck('companies.id')->toArray();
-            if (!in_array($sale->company_id, $companyIds)) {
-                abort(403);
-            }
-        }
+        abort_unless(auth()->user()->canAccessCompany($sale->company_id), 403);
 
         return $sale;
     }

@@ -11,6 +11,8 @@ class DeliveryNotePdfController extends Controller
 {
     public function download(DeliveryNote $deliveryNote)
     {
+        abort_unless(auth()->user()->canAccessCompany($deliveryNote->company_id), 403);
+
         if ($deliveryNote->company) {
             Filament::setTenant($deliveryNote->company);
         }
@@ -31,6 +33,8 @@ class DeliveryNotePdfController extends Controller
 
     public function stream(DeliveryNote $deliveryNote)
     {
+        abort_unless(auth()->user()->canAccessCompany($deliveryNote->company_id), 403);
+
         if ($deliveryNote->company) {
             Filament::setTenant($deliveryNote->company);
         }

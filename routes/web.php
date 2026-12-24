@@ -7,6 +7,7 @@ use App\Http\Controllers\CashReportController;
 use App\Http\Controllers\QuotePdfController;
 use App\Http\Controllers\DeliveryNotePdfController;
 use App\Http\Controllers\PublicQuoteController;
+use App\Http\Middleware\EnsureCompanyAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -35,7 +36,7 @@ Route::get('/invitation/{token}', [InvitationController::class, 'show'])->name('
 Route::post('/invitation/{token}/accept', [InvitationController::class, 'accept'])->name('invitation.accept');
 
 // Routes API pour la caisse (POS)
-Route::middleware('auth')->prefix('api/pos')->group(function () {
+Route::middleware(['auth', EnsureCompanyAccess::class])->prefix('api/pos')->group(function () {
     Route::get('/session/check', [CaisseController::class, 'checkSession']);
     Route::post('/session/open', [CaisseController::class, 'openSession']);
     Route::post('/session/close', [CaisseController::class, 'closeSession']);
@@ -100,11 +101,16 @@ Route::get('/system/backups/download/{file}', [\App\Http\Controllers\BackupContr
 
 // Reçu de paiement (document interne non fiscal)
 Route::get('/payments/{payment}/receipt', function (\App\Models\Payment $payment) {
+    // Un paiement fournisseur porte l'identifiant d'un achat, pas d'une vente
+    abort_unless($payment->isCustomerPayment(), 404, 'Facture introuvable');
+
     $sale = \App\Models\Sale::withoutGlobalScopes()->with('customer')->find($payment->payable_id);
 
     if (!$sale) {
         abort(404, 'Facture introuvable');
     }
+
+    abort_unless(auth()->user()->canAccessCompany($sale->company_id), 403);
 
     $company = \App\Models\Company::find($sale->company_id);
 
@@ -150,6 +156,7 @@ Route::middleware('auth')->group(function () {
         // Optimisation: Utiliser select explicite et limit strict
         return \App\Models\Product::query()
             ->select(['id', 'name', 'code', 'price', 'stock', 'min_stock']) // Sélection explicite
+            ->whereIn('company_id', $request->user()->companies()->select('companies.id'))
             ->where(function($w) use ($q){
                 $w->where('name', 'like', "%$q%")
                   ->orWhere('code', 'like', "%$q%");
@@ -191,6 +198,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/admin/api/product-code/{code}', function (string $code) {
         $product = \App\Models\Product::query()
             ->select(['id', 'name', 'code', 'price', 'stock', 'min_stock'])
+            ->whereIn('company_id', auth()->user()->companies()->select('companies.id'))
             ->where('code', $code)
             ->first();
             
@@ -211,6 +219,7 @@ Route::middleware('auth')->group(function () {
 // Ticket de caisse (impression thermique 80mm)
 Route::get('/sales/{saleId}/receipt', function (int $saleId) {
     $sale = Sale::withoutGlobalScopes()->with(['items.product', 'customer', 'cashSession.user', 'payments'])->findOrFail($saleId);
+    abort_unless(auth()->user()->canAccessCompany($sale->company_id), 403);
     $company = \App\Models\Company::find($sale->company_id);
 
     return view('prints.receipt', [
@@ -273,11 +282,13 @@ Route::get('/verify/sale/{sale}', function (Request $request, Sale $sale) {
 Route::middleware('auth')->group(function () {
     Route::get('/stock-transfers/{transfer}/print', function (int $transfer) {
         $transfer = \App\Models\StockTransfer::withoutGlobalScopes()->findOrFail($transfer);
+        abort_unless(auth()->user()->canAccessCompany($transfer->company_id), 403);
         return view('prints.stock-transfer', ['transfer' => $transfer->load(['sourceWarehouse', 'destinationWarehouse', 'items.product', 'requestedBy', 'approvedBy'])]);
     })->name('stock-transfers.print');
 
     Route::get('/inventories/{inventory}/print', function (int $inventory) {
         $inventory = \App\Models\Inventory::withoutGlobalScopes()->findOrFail($inventory);
+        abort_unless(auth()->user()->canAccessCompany($inventory->company_id), 403);
         return view('prints.inventory', ['inventory' => $inventory->load(['warehouse', 'items.product', 'createdByUser', 'validatedByUser'])]);
     })->name('inventories.print');
 });
@@ -287,7 +298,7 @@ use App\Http\Controllers\StockReportController;
 use App\Http\Controllers\AccountingReportController;
 use App\Http\Controllers\ReceivablesReportController;
 
-Route::middleware('auth')->prefix('reports')->group(function () {
+Route::middleware(['auth', EnsureCompanyAccess::class])->prefix('reports')->group(function () {
     // Créances clients
     Route::get('/receivables/pdf', [ReceivablesReportController::class, 'pdf'])->name('reports.receivables.pdf');
     Route::get('/receivables/excel', [ReceivablesReportController::class, 'excel'])->name('reports.receivables.excel');

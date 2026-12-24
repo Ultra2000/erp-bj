@@ -319,6 +319,11 @@ class PosService
             return ['success' => false, 'message' => 'Le panier est vide'];
         }
 
+        // Le client vient du navigateur : il doit être de cette entreprise (son épargne peut servir à payer)
+        if ($customerId && ! Customer::withoutGlobalScopes()->where('company_id', $companyId)->whereKey($customerId)->exists()) {
+            return ['success' => false, 'message' => 'Client introuvable'];
+        }
+
         $discountPercent = max(0, min(100, $discountPercent));
 
         $company = Company::find($companyId);

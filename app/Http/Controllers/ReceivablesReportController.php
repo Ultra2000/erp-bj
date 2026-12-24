@@ -18,11 +18,7 @@ class ReceivablesReportController extends Controller
         $company = Company::find($companyId);
         abort_unless($company, 404, 'Entreprise introuvable');
 
-        $user = auth()->user();
-        if ($user && method_exists($user, 'companies')) {
-            $ids = $user->companies()->pluck('companies.id')->toArray();
-            abort_unless(in_array($company->id, $ids), 403);
-        }
+        abort_unless(auth()->user()->canAccessCompany($company->id), 403);
 
         return $company;
     }
