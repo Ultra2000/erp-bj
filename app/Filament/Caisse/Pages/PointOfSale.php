@@ -10,6 +10,7 @@ use App\Models\SaleItem;
 use App\Models\Warehouse;
 use App\Models\Company;
 use App\Services\EmcefService;
+use App\Services\PosService;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,8 @@ class PointOfSale extends Page
                 'products.min_stock',
                 'products.barcode',
                 'products.vat_rate_sale',
+                'products.prices_include_vat',
+                'products.tax_specific_amount',
             ])
             ->when($warehouseId, function ($q) use ($warehouseId) {
                 $q->addSelect(['stock' => function($query) use ($warehouseId) {
@@ -61,6 +64,7 @@ class PointOfSale extends Page
                         ->from('product_warehouse')
                         ->whereColumn('product_id', 'products.id')
                         ->where('warehouse_id', $warehouseId)
+                        ->groupBy('product_id')
                         ->havingRaw('sum(quantity) > 0');
                 });
             }, function ($q) {
@@ -76,7 +80,15 @@ class PointOfSale extends Page
             ->limit(50)
             ->get();
 
-        return $products->toArray();
+        return $products->map(fn (Product $product) => $this->withTillPrice($product))->all();
+    }
+
+    /** Ajoute le prix payé par le client, calculé comme à l'enregistrement de la vente. */
+    protected function withTillPrice(Product $product): array
+    {
+        return $product->toArray() + [
+            'selling_price' => PosService::unitPrice($product, Filament::getTenant())['selling_price'] + (float) $product->tax_specific_amount,
+        ];
     }
 
     /**
@@ -99,6 +111,8 @@ class PointOfSale extends Page
                 'products.min_wholesale_qty',
                 'products.barcode',
                 'products.vat_rate_sale',
+                'products.prices_include_vat',
+                'products.tax_specific_amount',
             ])
             ->where(function ($q) use ($barcode) {
                 $q->where('barcode', $barcode)
@@ -117,7 +131,7 @@ class PointOfSale extends Page
         }
         
         $product = $query->first();
-        return $product?->toArray();
+        return $product ? $this->withTillPrice($product) : null;
     }
 
     /**
@@ -275,10 +289,6 @@ class PointOfSale extends Page
                 }
                 
                 $qty = max(0.001, floatval($line['quantity']));
-                // Toujours utiliser sale_price_ht (garanti HT) pour éviter la double taxation
-                $unitPrice = $product->sale_price_ht ?? $product->price;
-                $vatRate = $product->vat_rate_sale ?? 18;
-                
                 // Vérifier stock
                 $stock = DB::table('product_warehouse')
                     ->where('warehouse_id', $warehouse->id)
@@ -289,30 +299,11 @@ class PointOfSale extends Page
                     return ['success' => false, 'message' => "Stock insuffisant pour {$product->name}"];
                 }
                 
-                // Calculs: TVA + taxe spécifique cumulatives
-                $lineHt = $qty * $unitPrice;
-                $lineVat = round($lineHt * ($vatRate / 100), 2);
-                $lineTaxSpec = ($product->tax_specific_amount > 0) ? round($product->tax_specific_amount * $qty, 2) : 0;
-                $lineTtc = $lineHt + $lineVat + $lineTaxSpec;
-                
-                $totalHt += $lineHt;
-                $totalVat += $lineVat;
-                $totalTtc += $lineTtc;
-                
-                $itemsToCreate[] = [
-                    'product_id' => $product->id,
-                    'quantity' => $qty,
-                    'unit_price' => $unitPrice,
-                    'unit_price_ht' => $unitPrice,
-                    'vat_rate' => $vatRate,
-                    'vat_category' => $product->vat_category ?? 'S',
-                    'tax_specific_amount' => $product->tax_specific_amount,
-                    'tax_specific_label' => $product->tax_specific_label,
-                    'tax_specific_total' => $lineTaxSpec,
-                    'vat_amount' => $lineVat,
-                    'total_price_ht' => $lineHt,
-                    'total_price' => $lineTtc,
-                ];
+                $saleLine = PosService::saleLine($product, $qty, $tenant);
+                $totalHt += $saleLine->exact['ht'];
+                $totalVat += $saleLine->exact['vat'];
+                $totalTtc += array_sum($saleLine->exact);
+                $itemsToCreate[] = $saleLine;
             }
             
             // Appliquer remise
@@ -365,9 +356,9 @@ class PointOfSale extends Page
                 Sale::$skipRecalculationForIds[] = $sale->id;
 
                 try {
-                    foreach ($itemsToCreate as $itemData) {
-                        $itemData['sale_id'] = $sale->id;
-                        SaleItem::create($itemData);
+                    foreach ($itemsToCreate as $line) {
+                        $line->sale_id = $sale->id;
+                        $line->save();
                     }
                 } finally {
                     Sale::$skipRecalculationForIds = array_diff(

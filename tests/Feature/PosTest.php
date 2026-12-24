@@ -1,6 +1,8 @@
 <?php
 
+use App\Filament\Caisse\Pages\PointOfSale;
 use App\Filament\Resources\SaleResource\Pages\ListSales;
+use App\Models\AccountingSetting;
 use App\Models\CashSession;
 use App\Models\Company;
 use App\Models\Customer;
@@ -14,6 +16,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\PosService;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -87,18 +90,10 @@ it('refuse un paiement mixte sans répartition juste', function (?array $details
 })->with([
     'rien' => [null],
     'tout à zéro' => [['cash' => 0, 'card' => 0, 'mobile' => 0]],
+    'trop peu' => [['cash' => 500, 'mobile' => 2500]],
     'trop de mobile' => [['cash' => 0, 'mobile' => 9000]],
     'négatif' => [['cash' => 6000, 'mobile' => -2000]],
 ]);
-
-it('accepte un paiement mixte quand la TVA s’ajoute au prix affiché', function () {
-    $this->product->update(['vat_rate_sale' => 18]);
-
-    // La caisse affiche 4 000 F, la vente en vaut 4 720
-    ($this->sell)(['payment_method' => 'mixed', 'payment_details' => ['cash' => 1500, 'mobile' => 2500]])
-        ->assertOk()->assertJsonPath('payment_status', 'paid');
-    expect(Sale::withoutGlobalScopes()->first()->payment_details)->toEqual(['cash' => 2220, 'card' => 0, 'mobile' => 2500]);
-});
 
 it('garde la répartition d’un acompte mixte quand le reste est réglé en espèces', function () {
     ($this->sell)(['payment_method' => 'mixed', 'payment_details' => ['cash' => 1000, 'mobile' => 1500], 'amount_paid' => 2500, 'customer_id' => $this->customer->id])->assertOk();
@@ -230,3 +225,80 @@ it('détaille la fermeture : tout le total des ventes est expliqué', function (
         ->and($result['other_sales'])->toEqual(2000)->and($result['unpaid_sales'])->toEqual(3000)->and($result['total_sales'])->toEqual(20000)
         ->and($result['difference'])->toEqual(0);
 });
+
+// ── 5. Prix affiché = prix enregistré ───────────
+
+it('enregistre exactement le total affiché', function (array $product, array $company, int $quantity, float $total) {
+    Http::fake(['*' => Http::response(['uid' => 'factice', 'nim' => 'XX00000000', 'codeMECeFDGI' => 'TEST'])]);
+    $this->company->update($company);
+    AccountingSetting::where('company_id', $this->company->id)->delete();
+    AccountingSetting::create(['company_id' => $this->company->id, 'is_vat_franchise' => $company['franchise'] ?? false]);
+    $this->product->update($product);
+
+    // Les trois chemins par lesquels la caisse trouve un prix
+    $listed = ($this->call_)('GET', '/products')->assertOk()->json('0');
+    expect(($this->call_)('GET', '/products/search?q=Riz')->json('0'))->toEqual($listed);
+    expect(app(PosService::class)->getProductByBarcode($this->company->id, $this->product->code, $this->warehouse))->toEqual($listed);
+
+    $shown = round(round(($listed['selling_price'] + $listed['tax_specific']) * $quantity, 2));
+    expect($shown)->toBe($total);
+
+    $line = ['items' => [['product_id' => $this->product->id, 'quantity' => $quantity]]];
+    ($this->sell)($line + ['total' => $shown])->assertOk()->assertJsonPath('total', fn ($recorded) => (float) $recorded === $total);
+
+    $sale = Sale::withoutGlobalScopes()->with('items')->first();
+    expect((float) $sale->items->sum('total_price'))->toBe($total)
+        ->and((float) $sale->total_ht + (float) $sale->total_vat + (float) $sale->items->sum('tax_specific_total'))->toBe($total);
+
+    expect(($this->close)(20000 + $total)['difference'])->toEqual(0);
+})->with([
+    'hors taxe' => [['price' => 10000, 'vat_rate_sale' => 18], [], 1, 11800.0],
+    'hors taxe, centimes' => [['price' => 333, 'vat_rate_sale' => 18], [], 10, 3929.0],
+    'hors taxe et taxe spécifique' => [['price' => 1000, 'vat_rate_sale' => 18, 'tax_specific_amount' => 50], [], 3, 3690.0],
+    'TTC' => [['price' => 10000, 'vat_rate_sale' => 18, 'prices_include_vat' => true], [], 1, 10000.0],
+    'TTC, petits prix' => [['price' => 50, 'vat_rate_sale' => 18, 'prices_include_vat' => true], [], 20, 1000.0],
+    'TTC avec e-MCeF : prix recalculé depuis le HT transmis' => [['price' => 10000, 'vat_rate_sale' => 18, 'prices_include_vat' => true], ['emcef_enabled' => true, 'emcef_token' => 'factice', 'emcef_nim' => 'XX00000000'], 1, 10001.0],
+    'franchise, prix hors taxe' => [['price' => 10000, 'vat_rate_sale' => 18], ['franchise' => true], 1, 10000.0],
+    'franchise, prix TTC' => [['price' => 10000, 'vat_rate_sale' => 18, 'prices_include_vat' => true], ['franchise' => true], 1, 10000.0],
+    'sans TVA' => [['price' => 4000], [], 2, 8000.0],
+]);
+
+it('refuse la vente si le prix a changé depuis l’affichage', function () {
+    $this->product->update(['price' => 4500]);
+
+    ($this->sell)(['total' => 4000])->assertStatus(422)->assertJsonPath('price_changed', true);
+    expect(($this->sales)())->toBe(0)->and(($this->stock)())->toBe(100.0);
+    ($this->sell)(['total' => 4500])->assertOk();
+});
+
+it('annule exactement le montant TTC dans l’avoir', function () {
+    $this->product->update(['price' => 50, 'vat_rate_sale' => 18, 'prices_include_vat' => true]);
+    ($this->sell)(['items' => [['product_id' => $this->product->id, 'quantity' => 20]], 'total' => 1000])->assertOk();
+    $sale = Sale::withoutGlobalScopes()->first();
+
+    $admin = User::factory()->create();
+    $admin->forceFill(['is_super_admin' => true])->save();
+    $this->company->users()->attach($admin->id);
+    $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('admin'));
+    Filament::setTenant($this->company);
+    Livewire::test(ListSales::class)->callTableAction('credit_note', $sale)->assertHasNoTableActionErrors();
+
+    $note = Sale::withoutGlobalScopes()->where('type', 'credit_note')->with('items')->first();
+    expect(abs((float) $note->total))->toBe(1000.0)->and((float) $note->items->sum('total_price'))->toBe(1000.0);
+});
+
+it('affiche et enregistre le même prix sur l’ancien écran de caisse', function (array $product, float $total) {
+    $this->product->update($product);
+    Filament::setTenant($this->company);
+    $page = new PointOfSale();
+
+    expect((float) round($page->searchProducts('Riz')[0]['selling_price']))->toBe($total)
+        ->and((float) round($page->getProductByBarcode($this->product->code)['selling_price']))->toBe($total);
+    expect($page->recordSale(['items' => [['product_id' => $this->product->id, 'quantity' => 1]]])['success'])->toBeTrue();
+    expect((float) Sale::withoutGlobalScopes()->first()->total)->toBe($total);
+})->with([
+    'sans TVA' => [['price' => 4000], 4000.0],
+    'hors taxe' => [['price' => 10000, 'vat_rate_sale' => 18], 11800.0],
+    'TTC' => [['price' => 10000, 'vat_rate_sale' => 18, 'prices_include_vat' => true], 10000.0],
+]);

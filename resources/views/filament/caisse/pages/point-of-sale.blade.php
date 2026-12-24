@@ -101,7 +101,7 @@
                                 <div class="font-semibold text-gray-800 truncate group-hover:text-emerald-700" x-text="product.name"></div>
                                 <div class="text-xs text-gray-500 mt-1" x-text="product.code || 'Sans code'"></div>
                                 <div class="flex justify-between items-end mt-3">
-                                    <div class="text-lg font-bold text-emerald-600" x-text="formatPrice(Math.round((parseFloat(product.sale_price_ht) || parseFloat(product.price)) * (1 + (parseFloat(product.vat_rate_sale) || 18) / 100)))"></div>
+                                    <div class="text-lg font-bold text-emerald-600" x-text="formatPrice(product.selling_price)"></div>
                                     <div class="text-xs px-2 py-1 rounded-full" 
                                          :class="product.stock <= (product.min_stock || 0) ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'"
                                          x-text="'Stock: ' + product.stock">
@@ -508,7 +508,7 @@
                 },
 
                 formatPrice(value) {
-                    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 0 }).format(value) + ' FCFA';
+                    return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value) + ' FCFA';
                 },
 
                 focusSearch() {
@@ -622,16 +622,15 @@
                             alert('Stock insuffisant');
                         }
                     } else {
-                        const priceHt = parseFloat(product.sale_price_ht) || parseFloat(product.price);
-                        const vatRate = parseFloat(product.vat_rate_sale) || 18;
-                        const priceTtc = Math.round(priceHt * (1 + vatRate / 100));
+                        // Prix calculé par le serveur, comme à l'enregistrement
+                        const priceTtc = parseFloat(product.selling_price);
                         
                         this.cart.push({
                             id: product.id,
                             name: product.name,
-                            unit_price: priceHt,
+                            unit_price: parseFloat(product.sale_price_ht),
                             display_price: priceTtc,
-                            vat_rate: vatRate,
+                            vat_rate: parseFloat(product.vat_rate_sale) || 0,
                             quantity: 1,
                             total: priceTtc,
                             stock: product.stock
@@ -683,7 +682,7 @@
                 get grandTotal() {
                     const discountAmt = this.subtotal * (this.discount / 100);
                     const afterDiscount = this.subtotal - discountAmt;
-                    return Math.round(afterDiscount);
+                    return Math.round(Math.round(afterDiscount * 100) / 100);
                 },
 
                 get change() {

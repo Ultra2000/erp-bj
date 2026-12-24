@@ -158,45 +158,21 @@ class PosService
     //  PRODUCT QUERIES (warehouse-aware)
     // ──────────────────────────────────────────────
 
+    /** Colonnes nécessaires pour afficher un produit et calculer son prix en caisse. */
+    protected const PRODUCT_COLUMNS = [
+        'products.id', 'products.name', 'products.code', 'products.price', 'products.sale_price_ht',
+        'products.vat_rate_sale', 'products.prices_include_vat', 'products.tax_specific_amount',
+    ];
+
     /**
      * Liste les produits disponibles pour le POS.
      */
     public function getProducts(int $companyId, ?Warehouse $warehouse = null, int $limit = 1000): array
     {
-        if ($warehouse) {
-            return Product::select('products.id', 'products.name', 'products.code', 'products.price')
-                ->selectRaw('COALESCE(SUM(product_warehouse.quantity), 0) as total_quantity')
-                ->join('product_warehouse', 'products.id', '=', 'product_warehouse.product_id')
-                ->where('product_warehouse.warehouse_id', $warehouse->id)
-                ->where('products.company_id', $companyId)
-                ->groupBy('products.id', 'products.name', 'products.code', 'products.price')
-                ->havingRaw('COALESCE(SUM(product_warehouse.quantity), 0) > 0')
-                ->orderBy('products.name')
-                ->limit($limit)
-                ->get()
-                ->map(fn($p) => [
-                    'id' => $p->id,
-                    'name' => $p->name,
-                    'code' => $p->code,
-                    'selling_price' => $p->price,
-                    'quantity' => $p->total_quantity,
-                ])
-                ->toArray();
-        }
-
-        return Product::where('company_id', $companyId)
-            ->where('stock', '>', 0)
-            ->orderBy('name')
-            ->limit($limit)
-            ->get(['id', 'name', 'code', 'price', 'stock'])
-            ->map(fn($p) => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'code' => $p->code,
-                'selling_price' => $p->price,
-                'quantity' => $p->stock,
-            ])
-            ->toArray();
+        return $this->presentProducts(
+            $this->productsInStock($companyId, $warehouse)->orderBy('products.name')->limit($limit)->get(),
+            $companyId
+        );
     }
 
     /**
@@ -206,89 +182,119 @@ class PosService
     {
         if (strlen($query) < 1) return [];
 
-        if ($warehouse) {
-            return Product::select('products.id', 'products.name', 'products.code', 'products.price')
-                ->selectRaw('COALESCE(SUM(product_warehouse.quantity), 0) as total_quantity')
-                ->join('product_warehouse', 'products.id', '=', 'product_warehouse.product_id')
-                ->where('product_warehouse.warehouse_id', $warehouse->id)
-                ->where('products.company_id', $companyId)
+        return $this->presentProducts(
+            $this->productsInStock($companyId, $warehouse)
                 ->where(function ($q) use ($query) {
                     $q->where('products.name', 'like', "%{$query}%")
                       ->orWhere('products.code', 'like', "%{$query}%");
                 })
-                ->groupBy('products.id', 'products.name', 'products.code', 'products.price')
-                ->havingRaw('COALESCE(SUM(product_warehouse.quantity), 0) > 0')
-                ->orderBy('products.name')
-                ->limit($limit)
-                ->get()
-                ->map(fn($p) => [
-                    'id' => $p->id,
-                    'name' => $p->name,
-                    'code' => $p->code,
-                    'selling_price' => $p->price,
-                    'quantity' => $p->total_quantity,
-                ])
-                ->toArray();
-        }
-
-        return Product::where('company_id', $companyId)
-            ->where(function ($q) use ($query) {
-                $q->where('name', 'like', "%{$query}%")
-                  ->orWhere('code', 'like', "%{$query}%");
-            })
-            ->where('stock', '>', 0)
-            ->orderBy('name')
-            ->limit($limit)
-            ->get(['id', 'name', 'code', 'price', 'stock'])
-            ->map(fn($p) => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'code' => $p->code,
-                'selling_price' => $p->price,
-                'quantity' => $p->stock,
-            ])
-            ->toArray();
+                ->orderBy('products.name')->limit($limit)->get(),
+            $companyId
+        );
     }
 
     /**
-     * Recherche un produit par code-barres.
+     * Recherche un produit par code-barres (même en rupture de stock).
      */
     public function getProductByBarcode(int $companyId, string $code, ?Warehouse $warehouse = null): ?array
     {
-        if ($warehouse) {
-            $product = Product::select('products.id', 'products.name', 'products.code', 'products.price')
-                ->selectRaw('COALESCE(SUM(product_warehouse.quantity), 0) as total_quantity')
-                ->join('product_warehouse', 'products.id', '=', 'product_warehouse.product_id')
-                ->where('product_warehouse.warehouse_id', $warehouse->id)
-                ->where('products.code', $code)
-                ->where('products.company_id', $companyId)
-                ->groupBy('products.id', 'products.name', 'products.code', 'products.price')
-                ->first();
+        $products = $this->productsInStock($companyId, $warehouse, false)->where('products.code', $code)->limit(1)->get();
 
-            if (!$product) return null;
+        return $this->presentProducts($products, $companyId)[0] ?? null;
+    }
 
-            return [
-                'id' => $product->id,
-                'name' => $product->name,
-                'code' => $product->code,
-                'selling_price' => $product->price,
-                'quantity' => $product->total_quantity,
-            ];
+    protected function productsInStock(int $companyId, ?Warehouse $warehouse, bool $availableOnly = true)
+    {
+        $query = Product::select(self::PRODUCT_COLUMNS)->where('products.company_id', $companyId);
+
+        if (! $warehouse) {
+            return $query->selectRaw('products.stock as total_quantity')
+                ->when($availableOnly, fn ($q) => $q->where('products.stock', '>', 0));
         }
 
-        $product = Product::where('company_id', $companyId)
-            ->where('code', $code)
-            ->first(['id', 'name', 'code', 'price', 'stock']);
+        return $query->selectRaw('COALESCE(SUM(product_warehouse.quantity), 0) as total_quantity')
+            ->join('product_warehouse', 'products.id', '=', 'product_warehouse.product_id')
+            ->where('product_warehouse.warehouse_id', $warehouse->id)
+            ->groupBy(self::PRODUCT_COLUMNS)
+            ->when($availableOnly, fn ($q) => $q->havingRaw('COALESCE(SUM(product_warehouse.quantity), 0) > 0'));
+    }
 
-        if (!$product) return null;
+    protected function presentProducts(iterable $products, int $companyId): array
+    {
+        $company = Company::find($companyId);
 
-        return [
+        return collect($products)->map(fn (Product $product) => [
             'id' => $product->id,
             'name' => $product->name,
             'code' => $product->code,
-            'selling_price' => $product->price,
-            'quantity' => $product->stock,
+            // Ce que le client paie, TVA comprise : la caisse et la vente font le même calcul
+            'selling_price' => self::unitPrice($product, $company)['selling_price'],
+            'tax_specific' => (float) $product->tax_specific_amount,
+            'quantity' => $product->total_quantity,
+        ])->values()->all();
+    }
+
+    /**
+     * Prix d'un produit en caisse. Seule définition : ce qui est affiché est ce qui est enregistré.
+     *
+     * - prix saisi hors taxe : la TVA s'ajoute ;
+     * - prix saisi TTC : le client paie exactement ce prix ;
+     * - franchise de TVA : le client paie le prix saisi, sans TVA.
+     *
+     * Avec e-MCeF, le prix TTC reste recalculé depuis le HT entier transmis à la DGI.
+     *
+     * @return array{unit_price: float, vat_rate: float, selling_price: float, keeps_ttc: bool}
+     */
+    public static function unitPrice(Product $product, ?Company $company): array
+    {
+        $franchise = $company && \App\Models\AccountingSetting::isVatFranchise($company->id);
+        $entered = (float) $product->price;
+        $includesVat = $product->prices_include_vat && $entered > 0;
+
+        $vatRate = $franchise ? 0.0 : (float) ($product->vat_rate_sale ?? 18);
+        $unitPrice = $franchise && $includesVat ? $entered : (float) ($product->sale_price_ht ?? $entered);
+        $keepsTtc = $includesVat && $vatRate > 0 && ! $company?->emcef_enabled;
+
+        return [
+            'unit_price' => $unitPrice,
+            'vat_rate' => $vatRate,
+            'selling_price' => $keepsTtc ? $entered : round($unitPrice * (1 + $vatRate / 100), 4),
+            'keeps_ttc' => $keepsTtc,
         ];
+    }
+
+    /**
+     * Ligne de vente d'un produit en caisse, prête à enregistrer.
+     */
+    public static function saleLine(Product $product, float $quantity, ?Company $company): SaleItem
+    {
+        $price = self::unitPrice($product, $company);
+        $ht = $quantity * $price['unit_price'];
+        $vat = round($ht * ($price['vat_rate'] / 100), 2);
+        $taxSpecific = $product->tax_specific_amount > 0 ? round($product->tax_specific_amount * $quantity, 2) : 0;
+
+        $line = new SaleItem([
+            'product_id' => $product->id,
+            'quantity' => $quantity,
+            'unit_price' => $price['unit_price'],
+            'unit_price_ht' => $price['unit_price'],
+            'vat_rate' => $price['vat_rate'],
+            'vat_category' => $product->vat_category ?? 'S',
+            'tax_specific_amount' => $product->tax_specific_amount,
+            'tax_specific_label' => $product->tax_specific_label,
+            'tax_specific_total' => $taxSpecific,
+        ]);
+
+        if ($price['keeps_ttc']) {
+            $line->ttcTotal = round($quantity * $price['selling_price']);
+            $ht = round($line->ttcTotal / (1 + $price['vat_rate'] / 100));
+            $vat = $line->ttcTotal - $ht;
+        }
+
+        // Montants exacts pour le total de la vente, arrondi une seule fois à la fin
+        $line->exact = ['ht' => $ht, 'vat' => $vat, 'tax_specific' => $taxSpecific];
+
+        return $line;
     }
 
     // ──────────────────────────────────────────────
@@ -299,7 +305,7 @@ class PosService
      * Enregistre une vente POS.
      * 
      * Implémentation canonique unique :
-     * - Utilise sale_price_ht pour éviter la double taxation
+     * - Prix calculés par saleLine(), comme à l'écran
      * - Vérifie le stock au niveau entrepôt (warehouse-aware)
      * - Déstockage FIFO via warehouse->deductStockFIFO()
      * - Force les totaux post-observers
@@ -317,7 +323,8 @@ class PosService
         ?float $amountPaid = null,
         string $deliveryStatus = 'delivered',
         ?int $savingsAmount = null,
-        ?string $reference = null
+        ?string $reference = null,
+        ?float $displayedTotal = null
     ): array {
         if ($recorded = $this->findRecorded($companyId, $reference)) {
             return $recorded;
@@ -348,10 +355,6 @@ class PosService
                 $qty = floatval($item['quantity']);
                 if ($qty <= 0) $qty = 1;
 
-                // Toujours utiliser sale_price_ht (garanti HT) pour éviter la double taxation
-                $price = floatval($product->sale_price_ht ?? $product->price);
-                $vatRate = $product->vat_rate_sale ?? 18;
-
                 // Vérification du stock au niveau entrepôt
                 if ($warehouse) {
                     $stock = DB::table('product_warehouse')
@@ -364,32 +367,11 @@ class PosService
                     }
                 }
 
-                // Calculs : TVA + taxe spécifique cumulatives
-                $lineHt = $qty * $price;
-                $lineVat = round($lineHt * ($vatRate / 100), 2);
-                $lineTaxSpec = ($product->tax_specific_amount > 0)
-                    ? round($product->tax_specific_amount * $qty, 2)
-                    : 0;
-                $lineTtc = $lineHt + $lineVat + $lineTaxSpec;
-
-                $totalHt += $lineHt;
-                $totalVat += $lineVat;
-                $totalTaxSpec += $lineTaxSpec;
-
-                $itemsToCreate[] = [
-                    'product_id' => $product->id,
-                    'quantity' => $qty,
-                    'unit_price' => $price,
-                    'unit_price_ht' => $price,
-                    'vat_rate' => $vatRate,
-                    'vat_category' => $product->vat_category ?? 'S',
-                    'tax_specific_amount' => $product->tax_specific_amount,
-                    'tax_specific_label' => $product->tax_specific_label,
-                    'tax_specific_total' => $lineTaxSpec,
-                    'vat_amount' => $lineVat,
-                    'total_price_ht' => $lineHt,
-                    'total_price' => $lineTtc,
-                ];
+                $line = self::saleLine($product, $qty, $company);
+                $totalHt += $line->exact['ht'];
+                $totalVat += $line->exact['vat'];
+                $totalTaxSpec += $line->exact['tax_specific'];
+                $itemsToCreate[] = $line;
             }
 
             // Appliquer la remise globale sur HT + TVA (la taxe spécifique n'est pas remisée),
@@ -399,7 +381,17 @@ class PosService
             $discountedVat = $totalVat * $discountMultiplier;
             $totalHt = round($discountedHt);
             $totalVat = round($discountedVat);
-            $totalTtc = round($discountedHt + $discountedVat + $totalTaxSpec);
+            $totalTtc = round(round($discountedHt + $discountedVat + $totalTaxSpec, 2));
+
+            // Le caissier a encaissé ce que l'écran affichait : si un prix a changé entre-temps,
+            // enregistrer un autre total créerait un écart de caisse.
+            if ($displayedTotal !== null && abs($displayedTotal - $totalTtc) > 1) {
+                return [
+                    'success' => false,
+                    'price_changed' => true,
+                    'message' => 'Un prix a changé : la vente fait ' . number_format($totalTtc, 0, ',', ' ') . ' F et non ' . number_format($displayedTotal, 0, ',', ' ') . ' F. Vérifiez le nouveau total avec le client, puis validez.',
+                ];
+            }
 
             // ── 2. Créer la vente avec totaux pré-calculés ──
             $sale = DB::transaction(function () use (
@@ -494,10 +486,9 @@ class PosService
 
                 try {
                     // Créer les items (le déstockage FIFO est géré par SaleItem::created observer)
-                    foreach ($itemsToCreate as $itemData) {
-                        $itemData['sale_id'] = $sale->id;
-                        $saleItem = new SaleItem($itemData);
-                        $saleItem->save();
+                    foreach ($itemsToCreate as $line) {
+                        $line->sale_id = $sale->id;
+                        $line->save();
                     }
                 } finally {
                     Sale::$skipRecalculationForIds = array_diff(
@@ -604,8 +595,9 @@ class PosService
 
         $format = fn (float $amount) => number_format($amount, 0, ',', ' ') . ' F';
 
-        // Quelques francs d'écart viennent des arrondis de prix. Une somme trop courte
-        // n'est pas refusée : la caisse affiche les prix hors taxe sans la TVA ajoutée ici.
+        if (array_sum($parts) < $due - 5) {
+            throw new \DomainException('Paiement mixte : la répartition fait ' . $format(array_sum($parts)) . ' alors qu\'il faut ' . $format($due) . '.');
+        }
         if ($parts['card'] + $parts['mobile'] > $due + 5) {
             throw new \DomainException('Paiement mixte : la carte et le mobile money dépassent ' . $format($due) . '.');
         }

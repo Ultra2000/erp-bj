@@ -1277,7 +1277,7 @@ class SaleResource extends Resource
 
                         // 2. Dupliquer les articles avec les mêmes taux TVA
                         foreach ($record->items as $item) {
-                            $creditNote->items()->create([
+                            $line = $creditNote->items()->make([
                                 'product_id' => $item->product_id,
                                 'quantity' => $item->quantity,
                                 'unit_price' => $item->unit_price, // Prix positif
@@ -1287,6 +1287,9 @@ class SaleResource extends Resource
                                 'tax_specific_amount' => $item->tax_specific_amount,
                                 'tax_specific_label' => $item->tax_specific_label,
                             ]);
+                            // L'avoir annule exactement le montant de la ligne
+                            $line->ttcTotal = (float) $item->total_price - (float) $item->tax_specific_total;
+                            $line->save();
                         }
                         
                         // 2.b La facture d'origine est annulée par l'avoir : la part non

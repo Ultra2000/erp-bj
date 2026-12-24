@@ -47,6 +47,12 @@ class SaleItem extends Model
         'is_wholesale' => 'boolean',
     ];
 
+    /** Total TTC à garder tel quel (hors taxe spécifique) : prix saisi TTC, ou copie d'une ligne. */
+    public ?float $ttcTotal = null;
+
+    /** Montants exacts de la ligne, avant arrondi (caisse). */
+    public array $exact = [];
+
     protected static function boot()
     {
         parent::boot();
@@ -233,6 +239,12 @@ class SaleItem extends Model
             
             // 1. TVA classique (pourcentage sur le HT)
             $this->vat_amount = round($this->total_price_ht * ($vatRate / 100));
+
+            // Total TTC imposé : la TVA est comprise dedans, sans écart d'arrondi
+            if ($this->ttcTotal !== null) {
+                $this->total_price_ht = round($this->ttcTotal / (1 + $vatRate / 100));
+                $this->vat_amount = $this->ttcTotal - $this->total_price_ht;
+            }
 
             // 2. Taxe spécifique (montant fixe × quantité) — cumulable avec la TVA
             if ($this->tax_specific_amount > 0) {

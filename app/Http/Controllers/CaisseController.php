@@ -342,7 +342,8 @@ class CaisseController extends Controller
             amountPaid: $request->has('amount_paid') ? floatval($request->input('amount_paid')) : null,
             deliveryStatus: $request->input('delivery_status') === 'to_deliver' ? 'to_deliver' : 'delivered',
             savingsAmount: $request->filled('savings_amount') ? (int) $request->input('savings_amount') : null,
-            reference: $this->reference($request)
+            reference: $this->reference($request),
+            displayedTotal: is_numeric($request->input('total')) ? (float) $request->input('total') : null
         );
 
         return response()->json($result, $result['success'] ? 200 : 422);

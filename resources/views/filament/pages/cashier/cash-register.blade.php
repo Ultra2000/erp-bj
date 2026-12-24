@@ -239,7 +239,7 @@
                                         </div>
                                         <h4 class="font-semibold text-gray-900 dark:text-white text-sm truncate" x-text="product.name"></h4>
                                         <div class="flex items-center justify-between mt-2">
-                                            <span class="text-violet-600 dark:text-violet-400 font-bold" x-text="formatPrice(product.selling_price)"></span>
+                                            <span class="text-violet-600 dark:text-violet-400 font-bold" x-text="formatPrice(product.selling_price + product.tax_specific)"></span>
                                             <span class="text-xs px-2 py-1 rounded-full" 
                                                   :class="product.quantity > 10 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : product.quantity > 0 ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'"
                                                   x-text="product.quantity + ' en stock'"></span>
@@ -487,11 +487,11 @@
                                             {{-- Infos produit --}}
                                             <div class="flex-1 min-w-0">
                                                 <h4 class="font-semibold text-gray-900 dark:text-white truncate text-sm" x-text="item.name"></h4>
-                                                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5" x-text="formatPrice(item.price) + ' / unité'"></p>
+                                                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5" x-text="formatPrice(item.price + item.tax) + ' / unité'"></p>
                                             </div>
                                             {{-- Prix total --}}
                                             <div class="text-right flex-shrink-0">
-                                                <p class="font-black text-lg text-violet-600 dark:text-violet-400" x-text="formatPrice(item.price * item.quantity)"></p>
+                                                <p class="font-black text-lg text-violet-600 dark:text-violet-400" x-text="formatPrice((item.price + item.tax) * item.quantity)"></p>
                                             </div>
                                         </div>
                                         {{-- Contrôles quantité --}}
@@ -2052,6 +2052,7 @@
                             id: product.id,
                             name: product.name,
                             price: parseFloat(product.selling_price),
+                            tax: parseFloat(product.tax_specific) || 0,
                             quantity: 1,
                             max_quantity: product.quantity
                         });
@@ -2145,18 +2146,29 @@
                 
                 // Sous-total (avant remise)
                 get cartSubtotal() {
+                    return this.toFrancs(this.cart.reduce((total, item) => total + ((item.price + item.tax) * item.quantity), 0));
+                },
+
+                // Part sur laquelle porte la remise (la taxe spécifique n'est pas remisée)
+                get discountBase() {
                     return this.cart.reduce((total, item) => total + (item.price * item.quantity), 0);
                 },
 
-                // Montant de la remise (FCFA), plafonné au sous-total
+                // Arrondi au franc, comme le serveur
+                toFrancs(amount) {
+                    return Math.round(Math.round(amount * 100) / 100);
+                },
+
+                // Montant de la remise (FCFA), plafonné à ce qui peut être remisé
                 get discountAmount() {
                     const v = Math.max(0, parseFloat(this.discountValue) || 0);
-                    return Math.min(Math.round(v), this.cartSubtotal);
+                    return Math.min(Math.round(v), Math.floor(this.discountBase));
                 },
 
                 // Total à payer (après remise)
                 get cartTotal() {
-                    return Math.max(0, this.cartSubtotal - this.discountAmount);
+                    const full = this.cart.reduce((total, item) => total + ((item.price + item.tax) * item.quantity), 0);
+                    return Math.max(0, this.toFrancs(full - this.discountAmount));
                 },
 
                 // Calcul du rendu monnaie (Relicat)
@@ -2251,8 +2263,20 @@
                     } else {
                         this.clearPending();
                         this.playError();
+                        if (data.price_changed) await this.refreshCartPrices();
                         alert(data.expired ? this.expiredMessage : (data.message || 'L\'opération a été refusée.'));
                     }
+                },
+                // Un prix a changé depuis l'affichage : le panier prend le nouveau
+                async refreshCartPrices() {
+                    await this.loadProducts();
+                    this.cart.forEach(item => {
+                        const product = this.products.find(p => p.id === item.id);
+                        if (!product) return;
+                        item.price = parseFloat(product.selling_price);
+                        item.tax = parseFloat(product.tax_specific) || 0;
+                    });
+                    this.receivedAmount = '';
                 },
                 async retryPending() {
                     if (this.pendingBusy || !this.pending) return;
@@ -2292,12 +2316,12 @@
                             price: item.price
                         })),
                         payment_method: this.paymentMethod,
-                        discount_percent: this.cartSubtotal > 0 ? (this.discountAmount / this.cartSubtotal * 100) : 0,
+                        discount_percent: this.discountBase > 0 ? (this.discountAmount / this.discountBase * 100) : 0,
                         delivery_status: this.deliveryStatus,
                         total: this.cartTotal,
                         customer_id: this.selectedCustomer ? this.selectedCustomer.id : null
                     };
-                    // « Partiel » du montant entier = vente payée : le serveur garde son propre total
+                    // « Partiel » du montant entier = vente payée
                     if (this.payingNow < this.amountDue) payload.amount_paid = this.payingNow;
                     if (this.savingsUsed > 0) payload.savings_amount = this.savingsUsed;
                     if (this.paymentMethod === 'mixed') {
