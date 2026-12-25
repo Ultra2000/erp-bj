@@ -86,6 +86,9 @@ class Product extends Model
                     $model->attributes[$field] = (int) round((float) $model->attributes[$field]);
                 }
             }
+
+            $model->syncPricesHt();
+            $model->syncVatGroup();
         });
 
         static::creating(function ($model) {
@@ -124,6 +127,11 @@ class Product extends Model
         // Les documents commerciaux (ventes/achats) doivent être vérifiés en amont
         // via hasCommercialHistory() : on ne les supprime jamais ici.
         static::deleting(function ($model) {
+            // Dernier rempart : les lignes de facture partiraient en cascade avec le produit
+            if ($model->hasCommercialHistory()) {
+                return false;
+            }
+
             $id = $model->id;
             \Illuminate\Support\Facades\DB::transaction(function () use ($id) {
                 foreach (['stock_movements', 'stock_transfer_items', 'inventory_items', 'product_warehouse'] as $table) {
@@ -134,6 +142,76 @@ class Product extends Model
                 }
             });
         });
+    }
+
+    /**
+     * Le prix saisi fait foi : les colonnes HT en sont toujours déduites, que la
+     * fiche soit remplie à la main, importée ou mise à jour par un achat.
+     */
+    protected function syncPricesHt(): void
+    {
+        $columns = [
+            'purchase_price' => ['purchase_price_ht', 'vat_rate_purchase'],
+            'price' => ['sale_price_ht', 'vat_rate_sale'],
+            'wholesale_price' => ['wholesale_price_ht', 'vat_rate_sale'],
+        ];
+
+        foreach ($columns as $entered => [$column, $rate]) {
+            if (! array_key_exists($entered, $this->attributes)) {
+                continue;
+            }
+
+            $price = (float) $this->attributes[$entered];
+            if ($price > 0) {
+                $vat = $this->prices_include_vat ? (float) ($this->attributes[$rate] ?? 0) : 0;
+                $this->attributes[$column] = (int) round($price / (1 + $vat / 100));
+            } elseif ($entered === 'wholesale_price') {
+                $this->attributes[$column] = null;
+            }
+        }
+    }
+
+    /**
+     * La facture e-MCeF suit le groupe, pas le taux : un produit taxé ne peut pas
+     * rester en B (exonéré), ni un produit à 0 % en A (18 %).
+     */
+    protected function syncVatGroup(): void
+    {
+        if (! array_key_exists('vat_rate_sale', $this->attributes)) {
+            return;
+        }
+
+        $group = $this->attributes['vat_category'] ?? '';
+        $taxed = (float) $this->attributes['vat_rate_sale'] > 0;
+
+        if ($taxed && in_array($group, ['', 'B'], true)) {
+            $this->attributes['vat_category'] = 'A';
+        } elseif (! $taxed && $group === 'A') {
+            $this->attributes['vat_category'] = 'B';
+        }
+    }
+
+    /**
+     * Code imprimé sur l'étiquette et lu par la caisse : celui du fabricant s'il
+     * existe, sinon le code interne.
+     */
+    public function getScanCodeAttribute(): string
+    {
+        $barcode = trim((string) $this->barcode);
+
+        return preg_match('/^[\x20-\x7E]+$/', $barcode) ? $barcode : (string) $this->code;
+    }
+
+    /**
+     * Quantité en stock (SQL), tous entrepôts ou seulement ceux indiqués. La colonne
+     * products.stock garde le stock de départ : elle ne suit pas les ventes.
+     */
+    public static function stockSql(?array $warehouseIds = null): string
+    {
+        $only = $warehouseIds === null ? '' : ' AND warehouse_id IN (' . (implode(',', array_map('intval', $warehouseIds)) ?: '0') . ')';
+
+        return 'COALESCE((SELECT SUM(quantity) FROM product_warehouse WHERE product_id = products.id' . $only . '), '
+            . ($warehouseIds === null ? 'products.stock' : '0') . ')';
     }
 
     /**

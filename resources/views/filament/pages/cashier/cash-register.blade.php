@@ -183,6 +183,8 @@
                                     </div>
                                     <input type="text" 
                                            x-model="searchQuery" 
+                                           x-ref="search"
+                                           @input="scanMessage = ''"
                                            @input.debounce.300ms="searchProducts()"
                                            @keydown.enter="handleBarcodeEnter()"
                                            class="w-full pl-12 pr-4 py-3 bg-gray-50 dark:bg-gray-700 border-0 rounded-xl focus:ring-2 focus:ring-violet-500 text-lg text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500"
@@ -197,6 +199,8 @@
                                     <span x-text="scannerActive ? 'Stop' : 'Scanner'"></span>
                                 </button>
                             </div>
+                            <p x-show="scanMessage" x-cloak x-text="scanMessage" role="alert"
+                               style="margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-size: 14px; font-weight: 600;"></p>
                             
                             {{-- Scanner vidéo avec html5-qrcode --}}
                             <div x-show="scannerActive" x-transition class="mt-4">
@@ -1560,6 +1564,7 @@
                 
                 // Recherche et produits
                 searchQuery: '',
+                scanMessage: '',
                 products: [],
                 
                 // Panier
@@ -1924,12 +1929,21 @@
                                 cache: 'no-store'
                             });
                             const product = await response.json();
-                            if (product && product.id) {
+                            if (product && product.id && product.quantity > 0) {
                                 this.playScan();
                                 this.addToCart(product);
                                 this.searchQuery = '';
+                                this.scanMessage = '';
+                                this.loadProducts();
                             } else {
                                 this.playError();
+                                // Le code reste sélectionné : le prochain scan le remplace
+                                this.$refs.search?.select();
+                                if (product && product.id) {
+                                    this.scanMessage = `${product.name} : plus de stock dans cette boutique.`;
+                                } else if (/\d/.test(this.searchQuery)) {
+                                    this.scanMessage = `Aucun produit avec le code ${this.searchQuery}. Ajoutez ce code sur la fiche du produit.`;
+                                }
                             }
                         } catch (error) {
                             this.playError();

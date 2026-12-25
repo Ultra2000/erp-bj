@@ -16,14 +16,14 @@
                     <li><strong>code_barre</strong> : Code-barres du produit</li>
                     <li><strong>description</strong> : Description du produit</li>
                     <li><strong>prix_achat</strong> : Prix d'achat en FCFA</li>
-                    <li><strong>stock</strong> : Stock initial</li>
+                    <li><strong>stock</strong> : Stock de départ (nouveaux produits seulement)</li>
                     <li><strong>stock_min</strong> : Seuil d'alerte stock</li>
                     <li><strong>unite</strong> : Unité (pièce, kg, litre...)</li>
                     <li><strong>tva_achat</strong> : Taux TVA achat (ex: 18)</li>
                     <li><strong>tva_vente</strong> : Taux TVA vente (ex: 18)</li>
                     <li><strong>prix_gros</strong> : Prix de gros (optionnel)</li>
                     <li><strong>qte_min_gros</strong> : Quantité minimum pour prix de gros</li>
-                    <li><strong>fournisseur</strong> : Nom ou code du fournisseur</li>
+                    <li><strong>fournisseur</strong> : Nom exact d’un fournisseur déjà enregistré</li>
                     <li><strong>prix_ttc</strong> : "Oui" si prix en TTC, "Non" si prix en HT</li>
                 </ul>
 
@@ -34,6 +34,7 @@
                     </p>
                     <ul class="text-sm text-amber-700 dark:text-amber-300 mt-2">
                         <li>Si un produit avec le même <strong>code-barres</strong> ou <strong>nom</strong> existe déjà, il sera <strong>mis à jour</strong> (sauf le stock).</li>
+                        <li>Une colonne absente ou une case vide ne change rien : pour de nouveaux prix, « nom » et « prix_vente » suffisent.</li>
                         <li>Les nouveaux produits seront assignés automatiquement à l'entrepôt par défaut.</li>
                         <li>Téléchargez le modèle pour voir le format attendu.</li>
                     </ul>
@@ -86,11 +87,24 @@
 
                 @if(count($errors) > 0)
                     <div class="mt-4">
-                        <h4 class="font-semibold text-red-600 dark:text-red-400 mb-2">Erreurs rencontrées :</h4>
+                        <h4 class="font-semibold text-red-600 dark:text-red-400 mb-2">Lignes ignorées :</h4>
                         <div class="bg-red-50 dark:bg-red-900/20 rounded-lg p-4 max-h-60 overflow-y-auto">
                             <ul class="text-sm text-red-700 dark:text-red-300 space-y-1">
                                 @foreach($errors as $error)
                                     <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </div>
+                @endif
+
+                @if(count($warnings) > 0)
+                    <div class="mt-4">
+                        <h4 class="font-semibold text-amber-600 dark:text-amber-400 mb-2">À vérifier :</h4>
+                        <div class="bg-amber-50 dark:bg-amber-900/20 rounded-lg p-4 max-h-60 overflow-y-auto">
+                            <ul class="text-sm text-amber-700 dark:text-amber-300 space-y-1">
+                                @foreach($warnings as $warning)
+                                    <li>{{ $warning }}</li>
                                 @endforeach
                             </ul>
                         </div>

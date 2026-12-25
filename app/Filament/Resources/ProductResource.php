@@ -84,7 +84,17 @@ class ProductResource extends Resource
                         Forms\Components\TextInput::make('barcode')
                             ->label('Code-barres')
                             ->maxLength(255)
-                            ->helperText('Code-barres scannable (EAN-13, Code 128, etc.)')
+                            ->dehydrateStateUsing(fn (?string $state) => trim((string) $state) ?: null)
+                            ->rule(fn (?Product $record) => function (string $attribute, mixed $value, \Closure $fail) use ($record) {
+                                $other = Product::where('company_id', Filament::getTenant()?->id)
+                                    ->where('barcode', trim((string) $value))
+                                    ->when($record, fn (Builder $query) => $query->whereKeyNot($record->id))
+                                    ->value('name');
+                                if ($other !== null) {
+                                    $fail("Ce code-barres est déjà celui du produit « {$other} ».");
+                                }
+                            })
+                            ->helperText('Celui de l’emballage : la caisse le reconnaît au scan. Vide : le code interne sert d’étiquette.')
                             ->placeholder('Scannez ou saisissez le code-barres')
                             ->suffixIcon('heroicon-o-qr-code'),
                         Forms\Components\Select::make('barcode_type')
@@ -119,6 +129,7 @@ class ProductResource extends Resource
                                     ->label(fn (Forms\Get $get) => $get('prices_include_vat') ? 'Prix d\'achat TTC' : 'Prix d\'achat HT')
                                     ->required()
                                     ->numeric()
+                                    ->minValue(0)
                                     ->default(0)
                                     ->live(onBlur: true)
                                     ->suffix(fn () => Filament::getTenant()->currency ?? 'XOF')
@@ -163,10 +174,10 @@ class ProductResource extends Resource
                                         
                                         if ($pricesTtc) {
                                             $ht = $vatRate > 0 ? round($price / (1 + $vatRate / 100), 2) : $price;
-                                            return number_format($ht, 2, ',', ' ') . ' ' . $currency . ' HT';
+                                            return number_format($ht, 0, ',', ' ') . ' ' . $currency . ' HT';
                                         } else {
                                             $ttc = round($price * (1 + $vatRate / 100), 2);
-                                            return number_format($ttc, 2, ',', ' ') . ' ' . $currency . ' TTC';
+                                            return number_format($ttc, 0, ',', ' ') . ' ' . $currency . ' TTC';
                                         }
                                     }),
                             ])->columns(3),
@@ -178,6 +189,7 @@ class ProductResource extends Resource
                                     ->label(fn (Forms\Get $get) => $get('prices_include_vat') ? 'Prix de vente TTC' : 'Prix de vente HT')
                                     ->required()
                                     ->numeric()
+                                    ->minValue(0)
                                     ->default(0)
                                     ->live(onBlur: true)
                                     ->suffix(fn () => Filament::getTenant()->currency ?? 'XOF')
@@ -220,10 +232,10 @@ class ProductResource extends Resource
                                         
                                         if ($pricesTtc) {
                                             $ht = $vatRate > 0 ? round($price / (1 + $vatRate / 100), 2) : $price;
-                                            return number_format($ht, 2, ',', ' ') . ' ' . $currency . ' HT';
+                                            return number_format($ht, 0, ',', ' ') . ' ' . $currency . ' HT';
                                         } else {
                                             $ttc = round($price * (1 + $vatRate / 100), 2);
-                                            return number_format($ttc, 2, ',', ' ') . ' ' . $currency . ' TTC';
+                                            return number_format($ttc, 0, ',', ' ') . ' ' . $currency . ' TTC';
                                         }
                                     }),
                             ])->columns(3),
@@ -309,7 +321,7 @@ class ProductResource extends Resource
                                 return new \Illuminate\Support\HtmlString("
                                     <div class='text-sm space-y-1'>
                                         <div class='{$color} font-semibold'>
-                                            Marge brute: " . number_format($margin, 2, ',', ' ') . " {$currency}
+                                            Marge brute: " . number_format($margin, 0, ',', ' ') . " {$currency}
                                         </div>
                                         <div class='text-gray-500'>
                                             Taux de marge: " . number_format($marginPercent, 1, ',', ' ') . "%
@@ -333,6 +345,7 @@ class ProductResource extends Resource
                         Forms\Components\TextInput::make('wholesale_price')
                             ->label(fn (Forms\Get $get) => $get('prices_include_vat') ? 'Prix de gros TTC' : 'Prix de gros HT')
                             ->numeric()
+                            ->minValue(0)
                             ->live(onBlur: true)
                             ->suffix(fn () => Filament::getTenant()->currency ?? 'XOF')
                             ->placeholder('Laisser vide si pas de prix de gros')
@@ -399,6 +412,7 @@ class ProductResource extends Resource
                             ->label('Stock initial')
                             ->required()
                             ->numeric()
+                            ->minValue(0)
                             ->default(0)
                             ->helperText('Stock initial assigné à l\'entrepôt par défaut')
                             ->visibleOn('create'),
@@ -448,6 +462,7 @@ class ProductResource extends Resource
                             ->label('Stock minimum (alerte)')
                             ->required()
                             ->numeric()
+                            ->minValue(0)
                             ->default(0),
                     ])->columns(2),
 
@@ -498,16 +513,18 @@ class ProductResource extends Resource
                     ->view('tables.columns.barcode-preview')
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('purchase_price')
-                    ->label('Achat HT')
+                    ->label('Prix d’achat')
                     ->money(fn () => \Filament\Facades\Filament::getTenant()->currency)
+                    ->description(fn (Product $record) => static::vatMention($record, $record->vat_rate_purchase))
                     ->sortable(),
                 Tables\Columns\TextColumn::make('vat_rate_purchase')
                     ->label('TVA Achat')
                     ->formatStateUsing(fn ($state) => number_format($state, 1) . '%')
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('price')
-                    ->label('Vente HT')
+                    ->label('Prix de vente')
                     ->money(fn () => \Filament\Facades\Filament::getTenant()->currency)
+                    ->description(fn (Product $record) => static::vatMention($record, $record->vat_rate_sale))
                     ->sortable(),
                 Tables\Columns\TextColumn::make('vat_rate_sale')
                     ->label('TVA Vente')
@@ -546,7 +563,7 @@ class ProductResource extends Resource
                         return $record->total_stock;
                     })
                     ->numeric()
-                    ->sortable(query: fn ($query, $direction) => $query->orderBy('stock', $direction))
+                    ->sortable(query: fn ($query, $direction) => $query->orderByRaw(static::stockSql() . ' ' . ($direction === 'desc' ? 'desc' : 'asc')))
                     ->badge()
                     ->color(fn ($state, $record) => $state <= ($record->min_stock ?? 0) ? 'danger' : 'success')
                     ->tooltip(function ($record) {
@@ -591,11 +608,10 @@ class ProductResource extends Resource
                     ->trueLabel('Stock bas uniquement')
                     ->falseLabel('Stock OK')
                     ->queries(
-                        true: fn (Builder $query) => $query->whereColumn('stock', '<=', 'min_stock')->where('min_stock', '>', 0),
-                        false: fn (Builder $query) => $query->where(function ($q) {
-                            $q->whereColumn('stock', '>', 'min_stock')
-                              ->orWhere('min_stock', '<=', 0);
-                        }),
+                        true: fn (Builder $query) => $query->where('min_stock', '>', 0)->whereRaw(static::stockSql() . ' <= products.min_stock'),
+                        false: fn (Builder $query) => $query->where(fn (Builder $q) => $q
+                            ->whereRaw(static::stockSql() . ' > products.min_stock')
+                            ->orWhere('min_stock', '<=', 0)),
                         blank: fn (Builder $query) => $query,
                     ),
                 Tables\Filters\SelectFilter::make('supplier_id')
@@ -640,7 +656,9 @@ class ProductResource extends Resource
                             ->label('Quantité')
                             ->numeric()
                             ->default(1)
-                            ->minValue(1),
+                            ->minValue(1)
+                            ->maxValue(500)
+                            ->required(),
                         Forms\Components\Select::make('columns')
                             ->label('Colonnes par ligne')
                             ->options([2=>2,3=>3,4=>4])
@@ -761,17 +779,7 @@ class ProductResource extends Resource
                     }),
                 Tables\Actions\DeleteAction::make()
                     ->label('Supprimer')
-                    ->before(function (Product $record, Tables\Actions\DeleteAction $action) {
-                        if ($record->hasCommercialHistory()) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Suppression impossible')
-                                ->body('Ce produit est utilisé dans des ventes ou des achats. Supprimez-le priverait ces documents de leurs lignes. Retirez-le plutôt de la vente ou archivez-le.')
-                                ->danger()
-                                ->persistent()
-                                ->send();
-                            $action->cancel();
-                        }
-                    }),
+                    ->before(fn (Product $record, Tables\Actions\DeleteAction $action) => static::stopIfSold($record, $action)),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
@@ -793,10 +801,13 @@ class ProductResource extends Resource
                         ->label('Imprimer étiquettes')
                         ->icon('heroicon-o-printer')
                         ->form([
-                            Forms\Components\TextInput::make('quantities')
-                                ->label('Quantités (ex: id:qty,id:qty)')
-                                ->helperText('Exemple: 5:3,8:2 pour 3 étiquettes produit 5 et 2 étiquettes produit 8')
-                                ->placeholder(''),
+                            Forms\Components\TextInput::make('quantity')
+                                ->label('Étiquettes par produit')
+                                ->numeric()
+                                ->default(1)
+                                ->minValue(1)
+                                ->maxValue(500)
+                                ->required(),
                             Forms\Components\Select::make('columns')
                                 ->label('Colonnes')
                                 ->options([2=>2,3=>3,4=>4])
@@ -811,9 +822,7 @@ class ProductResource extends Resource
                                 'ids' => $ids,
                                 'cols' => $data['columns'] ?? 3,
                             ];
-                            if (!empty($data['quantities'])) {
-                                $params['q'] = $data['quantities'];
-                            }
+                            $params['q'] = $records->map(fn (Product $product) => $product->id . ':' . (int) $data['quantity'])->implode(',');
                             if (!empty($data['show_price'])) {
                                 $params['price'] = 1;
                             }
@@ -828,8 +837,39 @@ class ProductResource extends Resource
                     ->label('Importer')
                     ->icon('heroicon-o-arrow-up-tray')
                     ->color('gray')
+                    ->visible(fn () => \App\Filament\Pages\ImportProducts::canAccess())
                     ->url(fn () => \App\Filament\Pages\ImportProducts::getUrl()),
             ]);
+    }
+
+    /** « TTC » ou « HT » sous un prix, seulement quand une TVA les distingue. */
+    protected static function vatMention(Product $record, mixed $rate): ?string
+    {
+        return (float) $rate > 0 ? ($record->prices_include_vat ? 'TTC' : 'HT') : null;
+    }
+
+    /** Stock réel affiché à l'utilisateur : ses entrepôts, ou tous pour un administrateur. */
+    protected static function stockSql(): string
+    {
+        $user = auth()->user();
+
+        return Product::stockSql($user?->hasWarehouseRestriction() ? $user->accessibleWarehouseIds() : null);
+    }
+
+    /** Un produit déjà vendu ou acheté ne se supprime pas, depuis la liste comme depuis la fiche. */
+    public static function stopIfSold(Product $record, \Filament\Actions\DeleteAction|Tables\Actions\DeleteAction $action): void
+    {
+        if (! $record->hasCommercialHistory()) {
+            return;
+        }
+
+        \Filament\Notifications\Notification::make()
+            ->title('Suppression impossible')
+            ->body('Ce produit est utilisé dans des ventes ou des achats : le supprimer effacerait des lignes de ces documents. Mettez plutôt son stock à zéro, il ne sera plus proposé à la caisse.')
+            ->danger()
+            ->persistent()
+            ->send();
+        $action->cancel();
     }
 
     public static function getRelations(): array

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Exports\ProductTemplateExport;
+use App\Filament\Resources\ProductResource;
 use App\Imports\ProductImport;
 use Filament\Pages\Page;
 use Filament\Forms\Components\FileUpload;
@@ -34,27 +35,19 @@ class ImportProducts extends Page implements HasForms
     public int $updatedCount = 0;
     public int $skippedCount = 0;
     public array $errors = [];
+    public array $warnings = [];
 
-    protected static function isCashierUser(): bool
+    /** Un import crée des produits et en modifie : il demande les deux droits. */
+    public static function canAccess(): bool
     {
-        $user = auth()->user();
-        return $user && !$user->is_super_admin && !$user->isAdmin() && ($user->isTillStaff() || $user->isTontinier());
+        return (Filament::getTenant()?->isModuleEnabled('stock') ?? true)
+            && ProductResource::canCreate()
+            && ProductResource::canEdit(null);
     }
 
     public static function shouldRegisterNavigation(): bool
     {
-        if (static::isCashierUser()) {
-            return false;
-        }
-        return Filament::getTenant()?->isModuleEnabled('stock') ?? true;
-    }
-
-    public static function canAccess(): bool
-    {
-        if (static::isCashierUser()) {
-            return false;
-        }
-        return Filament::getTenant()?->isModuleEnabled('stock') ?? true;
+        return static::canAccess();
     }
 
     public function mount(): void
@@ -91,6 +84,7 @@ class ImportProducts extends Page implements HasForms
         $this->updatedCount = 0;
         $this->skippedCount = 0;
         $this->errors = [];
+        $this->warnings = [];
     }
 
     public function import(): void
@@ -110,13 +104,14 @@ class ImportProducts extends Page implements HasForms
             $filePath = Storage::disk('local')->path($data['file']);
             $companyId = Filament::getTenant()->id;
 
-            $import = new ProductImport($companyId);
+            $import = new ProductImport($companyId, ! in_array(strtolower(pathinfo($filePath, PATHINFO_EXTENSION)), ['xlsx', 'xls'], true));
             Excel::import($import, $filePath);
 
             $this->importedCount = $import->getImportedCount();
             $this->updatedCount = $import->getUpdatedCount();
             $this->skippedCount = $import->getSkippedCount();
             $this->errors = $import->getImportErrors();
+            $this->warnings = $import->getWarnings();
 
             $this->importCompleted = true;
 

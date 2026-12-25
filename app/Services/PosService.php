@@ -186,7 +186,8 @@ class PosService
             $this->productsInStock($companyId, $warehouse)
                 ->where(function ($q) use ($query) {
                     $q->where('products.name', 'like', "%{$query}%")
-                      ->orWhere('products.code', 'like', "%{$query}%");
+                      ->orWhere('products.code', 'like', "%{$query}%")
+                      ->orWhere('products.barcode', 'like', "%{$query}%");
                 })
                 ->orderBy('products.name')->limit($limit)->get(),
             $companyId
@@ -198,9 +199,17 @@ class PosService
      */
     public function getProductByBarcode(int $companyId, string $code, ?Warehouse $warehouse = null): ?array
     {
-        $products = $this->productsInStock($companyId, $warehouse, false)->where('products.code', $code)->limit(1)->get();
+        $code = trim($code);
 
-        return $this->presentProducts($products, $companyId)[0] ?? null;
+        // Le code-barres du fabricant d'abord, puis le code interne de nos étiquettes
+        foreach (['products.barcode', 'products.code'] as $column) {
+            $products = $this->productsInStock($companyId, $warehouse, false)->where($column, $code)->limit(1)->get();
+            if ($code !== '' && $products->isNotEmpty()) {
+                return $this->presentProducts($products, $companyId)[0];
+            }
+        }
+
+        return null;
     }
 
     protected function productsInStock(int $companyId, ?Warehouse $warehouse, bool $availableOnly = true)
