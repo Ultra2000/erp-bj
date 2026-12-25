@@ -744,8 +744,12 @@ class SaleResource extends Resource
                 Tables\Columns\TextColumn::make('delivery_status')
                     ->label('Retrait')
                     ->badge()
-                    ->color(fn (?string $state): string => $state === 'to_deliver' ? 'warning' : 'success')
-                    ->formatStateUsing(fn (?string $state): string => $state === 'to_deliver' ? 'À retirer' : 'Retiré'),
+                    ->getStateUsing(fn (Sale $record): string => $record->delivery_status_label)
+                    ->color(fn (string $state): string => match ($state) {
+                        'À retirer' => 'warning',
+                        'Annulé' => 'gray',
+                        default => 'success',
+                    }),
                 Tables\Columns\TextColumn::make('total')
                     ->label('Total')
                     ->getStateUsing(fn (Sale $record) => $record->total + ($record->aib_amount ?? 0))
@@ -847,7 +851,12 @@ class SaleResource extends Resource
                     ->options([
                         'to_deliver' => 'À retirer',
                         'delivered' => 'Retiré',
-                    ]),
+                    ])
+                    ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
+                        'to_deliver' => $query->awaitingCollection(),
+                        'delivered' => $query->where('sales.delivery_status', 'delivered'),
+                        default => $query,
+                    }),
                 Tables\Filters\SelectFilter::make('type')
                     ->label('Type')
                     ->options([
@@ -930,7 +939,7 @@ class SaleResource extends Resource
                     ->requiresConfirmation()
                     ->modalHeading('Confirmer le retrait')
                     ->modalDescription(fn (Sale $record) => 'Confirmer que le client a récupéré la marchandise de la vente ' . $record->invoice_number . ' ?')
-                    ->visible(fn (Sale $record) => $record->delivery_status === 'to_deliver')
+                    ->visible(fn (Sale $record) => $record->isAwaitingCollection())
                     ->action(function (Sale $record) {
                         $record->markAsDelivered();
                         \Filament\Notifications\Notification::make()

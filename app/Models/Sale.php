@@ -403,6 +403,37 @@ class Sale extends Model
         return 'CASE WHEN ' . self::isCreditNoteSql() . " THEN -ABS(COALESCE({$expression}, 0)) ELSE COALESCE({$expression}, 0) END";
     }
 
+    /**
+     * Condition SQL « vente conservée » : une facture qu'aucun avoir n'a annulée.
+     * Sert à compter les ventes ; les montants, eux, passent par signedSql().
+     * Sous-requête indépendante : MySQL refuse une sous-requête liée dans un SUM.
+     */
+    public static function keptSql(): string
+    {
+        return '(NOT ' . self::isCreditNoteSql() . " AND sales.id NOT IN (SELECT notes.parent_id FROM sales AS notes WHERE notes.parent_id IS NOT NULL AND notes.type = 'credit_note' AND notes.status = 'completed'))";
+    }
+
+    /** Factures qu'aucun avoir n'a annulées. */
+    public function scopeKept($query)
+    {
+        return $query->whereRaw(self::keptSql());
+    }
+
+    /**
+     * Totaux d'un classement ou d'un tableau de bord : nb (ventes conservées),
+     * ca (avoirs déduits), kept_total (pour la vente moyenne) et max_sale.
+     */
+    public static function netTotalsSql(): string
+    {
+        $kept = self::keptSql();
+
+        return "COALESCE(SUM(CASE WHEN {$kept} THEN 1 ELSE 0 END), 0) as nb, "
+            . 'COALESCE(SUM(' . self::signedSql('sales.total') . '), 0) as ca, '
+            . "COALESCE(SUM(CASE WHEN {$kept} THEN sales.total ELSE 0 END), 0) as kept_total, "
+            . "COALESCE(MAX(CASE WHEN {$kept} THEN sales.total ELSE 0 END), 0) as max_sale, "
+            . "MAX(CASE WHEN {$kept} THEN sales.created_at END) as last_at";
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
@@ -739,18 +770,31 @@ class Sale extends Model
 
     public function getDeliveryStatusLabelAttribute(): string
     {
-        return match ($this->delivery_status) {
-            'to_deliver' => 'À retirer',
+        return match (true) {
+            $this->isAwaitingCollection() => 'À retirer',
+            $this->delivery_status === 'to_deliver' => 'Annulé',
             default => 'Retiré',
         };
     }
 
     /**
      * La marchandise est-elle encore à retirer par le client ?
+     * Jamais pour un avoir, ni pour une vente annulée : elle est revenue en stock.
      */
     public function isAwaitingCollection(): bool
     {
-        return $this->delivery_status === 'to_deliver';
+        return $this->delivery_status === 'to_deliver'
+            && $this->status !== 'cancelled'
+            && ! $this->isCreditNote()
+            && ! $this->hasCreditNote();
+    }
+
+    /** Ventes dont la marchandise reste à retirer (même règle, en SQL). */
+    public function scopeAwaitingCollection($query)
+    {
+        return $query->where('sales.delivery_status', 'to_deliver')
+            ->where('sales.status', '!=', 'cancelled')
+            ->kept();
     }
 
     /**

@@ -89,10 +89,10 @@ class CustomersRanking extends Page
                     ->where('sales.company_id', $this->getCompanyId())
                     ->where('sales.customer_id', $customerId)
                     ->where('sales.status', 'completed')
-                    ->where(fn ($q) => $q->whereNull('sales.type')->orWhere('sales.type', '!=', 'credit_note'))
                     ->whereBetween('sales.created_at', [$start, $end])
                     ->groupBy('sale_items.product_id', 'products.name')
-                    ->selectRaw('products.name as product_name, SUM(sale_items.quantity) as qty, SUM(sale_items.total_price) as montant')
+                    ->selectRaw('products.name as product_name, SUM(' . Sale::signedSql('sale_items.quantity') . ') as qty, SUM(' . Sale::signedSql('sale_items.total_price') . ') as montant')
+                    ->having('qty', '>', 0)
                     ->orderByDesc('qty')
                     ->get();
 
@@ -133,16 +133,17 @@ class CustomersRanking extends Page
         $base = Sale::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('status', 'completed')
-            ->where(fn ($q) => $q->whereNull('type')->orWhere('type', '!=', 'credit_note'))
             ->whereBetween('created_at', [$start, $end])
             ->whereNotNull('customer_id')
             ->when($walkInIds, fn ($q) => $q->whereNotIn('customer_id', $walkInIds));
 
         $rows = (clone $base)
-            ->selectRaw('customer_id, COUNT(*) as nb, COALESCE(SUM(total), 0) as ca, COALESCE(MAX(total), 0) as max_sale, MAX(created_at) as last_at')
+            ->selectRaw('customer_id, ' . Sale::netTotalsSql())
             ->groupBy('customer_id')
             ->orderByDesc('ca')
-            ->get();
+            ->get()
+            ->reject(fn ($r) => (int) $r->nb === 0 && (float) $r->ca === 0.0)
+            ->values();
 
         $customers = Customer::withoutGlobalScopes()
             ->whereIn('id', $rows->pluck('customer_id'))
@@ -156,11 +157,11 @@ class CustomersRanking extends Page
             'nb' => (int) $r->nb,
             'ca' => (float) $r->ca,
             'max_sale' => (float) $r->max_sale,
-            'avg' => $r->nb > 0 ? (float) $r->ca / $r->nb : 0,
+            'avg' => $r->nb > 0 ? (float) $r->kept_total / $r->nb : 0,
             'last_at' => $r->last_at ? Carbon::parse($r->last_at)->timezone(config('app.display_timezone', 'Africa/Porto-Novo'))->format('d/m/Y') : '—',
         ])->values()->all();
 
-        $biggest = (clone $base)->orderByDesc('total')->first();
+        $biggest = (clone $base)->kept()->orderByDesc('total')->first();
 
         return [
             'customers' => $ranking,

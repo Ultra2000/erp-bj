@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Models\Sale;
 use Filament\Facades\Filament;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Auth;
@@ -52,11 +53,11 @@ class TopProductsWidget extends Widget
             ->join('products', 'products.id', '=', 'sale_items.product_id')
             ->where('sales.company_id', $companyId)
             ->where('sales.status', 'completed')
-            ->where(fn ($q) => $q->whereNull('sales.type')->orWhere('sales.type', '!=', 'credit_note'))
             ->whereBetween('sales.created_at', [now()->startOfMonth(), now()->endOfMonth()])
             ->when($warehouseIds, fn ($q) => $q->whereIn('sales.warehouse_id', $warehouseIds))
             ->groupBy('products.id', 'products.name')
-            ->selectRaw('products.name as name, SUM(sale_items.quantity) as qty, SUM(sale_items.total_price) as revenue')
+            ->selectRaw('products.name as name, SUM(' . Sale::signedSql('sale_items.quantity') . ') as qty, SUM(' . Sale::signedSql('sale_items.total_price') . ') as revenue')
+            ->having('qty', '>', 0)
             ->orderByDesc('revenue')
             ->limit(6)
             ->get()

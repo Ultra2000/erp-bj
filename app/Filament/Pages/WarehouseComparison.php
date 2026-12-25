@@ -77,29 +77,33 @@ class WarehouseComparison extends Page implements HasTable
         $totalCurrentCA = 0;
 
         foreach ($warehouses as $warehouse) {
-            // Ventes du mois en cours
+            // Ventes du mois en cours, avoirs déduits
             $currentSales = Sale::withoutGlobalScopes()
                 ->where('company_id', $companyId)
                 ->where('warehouse_id', $warehouse->id)
                 ->where('status', 'completed')
-                ->where('type', '!=', 'credit_note')
-                ->whereBetween('created_at', [$currentStart, $currentEnd]);
+                ->whereBetween('created_at', [$currentStart, $currentEnd])
+                ->selectRaw(Sale::netTotalsSql()
+                    . ', COALESCE(SUM(' . Sale::signedSql('sales.total_ht') . '), 0) as ht'
+                    . ', COALESCE(SUM(' . Sale::signedSql('sales.total_vat') . '), 0) as vat')
+                ->first();
 
-            $currentCount = (clone $currentSales)->count();
-            $currentCA = (clone $currentSales)->sum('total');
-            $currentHT = (clone $currentSales)->sum('total_ht');
-            $currentVAT = (clone $currentSales)->sum('total_vat');
+            $currentCount = (int) $currentSales->nb;
+            $currentCA = (float) $currentSales->ca;
+            $currentHT = (float) $currentSales->ht;
+            $currentVAT = (float) $currentSales->vat;
 
             // Ventes du mois précédent
             $previousSales = Sale::withoutGlobalScopes()
                 ->where('company_id', $companyId)
                 ->where('warehouse_id', $warehouse->id)
                 ->where('status', 'completed')
-                ->where('type', '!=', 'credit_note')
-                ->whereBetween('created_at', [$previousStart, $previousEnd]);
+                ->whereBetween('created_at', [$previousStart, $previousEnd])
+                ->selectRaw(Sale::netTotalsSql())
+                ->first();
 
-            $previousCA = (clone $previousSales)->sum('total');
-            $previousCount = (clone $previousSales)->count();
+            $previousCA = (float) $previousSales->ca;
+            $previousCount = (int) $previousSales->nb;
 
             // Calcul de l'évolution
             $evolution = $previousCA > 0 
@@ -107,7 +111,7 @@ class WarehouseComparison extends Page implements HasTable
                 : ($currentCA > 0 ? 100 : 0);
 
             // Panier moyen
-            $avgBasket = $currentCount > 0 ? $currentCA / $currentCount : 0;
+            $avgBasket = $currentCount > 0 ? $currentSales->kept_total / $currentCount : 0;
 
             $totalCurrentCA += $currentCA;
 
@@ -177,10 +181,9 @@ class WarehouseComparison extends Page implements HasTable
                     ->where('company_id', $companyId)
                     ->where('warehouse_id', $warehouse->id)
                     ->where('status', 'completed')
-                    ->where('type', '!=', 'credit_note')
                     ->whereYear('created_at', $date->year)
                     ->whereMonth('created_at', $date->month)
-                    ->sum('total');
+                    ->sum(DB::raw(Sale::signedSql('sales.total')));
                 
                 $monthlyData[] = round($ca);
             }

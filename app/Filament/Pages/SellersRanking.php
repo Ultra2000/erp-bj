@@ -78,15 +78,16 @@ class SellersRanking extends Page
         $base = Sale::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('status', 'completed')
-            ->where(fn ($q) => $q->whereNull('type')->orWhere('type', '!=', 'credit_note'))
             ->whereBetween('created_at', [$start, $end])
             ->whereNotNull('created_by');
 
         $rows = (clone $base)
-            ->selectRaw('created_by, COUNT(*) as nb, COALESCE(SUM(total), 0) as ca, COALESCE(MAX(total), 0) as max_sale')
+            ->selectRaw('created_by, ' . Sale::netTotalsSql())
             ->groupBy('created_by')
             ->orderByDesc('ca')
-            ->get();
+            ->get()
+            ->reject(fn ($r) => (int) $r->nb === 0 && (float) $r->ca === 0.0)
+            ->values();
 
         $names = User::whereIn('id', $rows->pluck('created_by'))->pluck('name', 'id');
 
@@ -95,10 +96,10 @@ class SellersRanking extends Page
             'nb' => (int) $r->nb,
             'ca' => (float) $r->ca,
             'max_sale' => (float) $r->max_sale,
-            'avg' => $r->nb > 0 ? (float) $r->ca / $r->nb : 0,
+            'avg' => $r->nb > 0 ? (float) $r->kept_total / $r->nb : 0,
         ])->values()->all();
 
-        $biggest = (clone $base)->orderByDesc('total')->first();
+        $biggest = (clone $base)->kept()->orderByDesc('total')->first();
 
         return [
             'sellers' => $sellers,

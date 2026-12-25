@@ -42,7 +42,7 @@ class SalesChart extends ChartWidget
             $query->whereIn('warehouse_id', $warehouseIds);
         }
         
-        $data = $query->select(DB::raw('DATE(created_at) as date'), DB::raw('SUM(total) as total'))
+        $data = $query->select(DB::raw('DATE(created_at) as date'), DB::raw('SUM(' . Sale::signedSql('sales.total') . ') as total'))
             ->groupBy('date')
             ->orderBy('date')
             ->get();

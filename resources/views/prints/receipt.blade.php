@@ -329,7 +329,7 @@
     </div>
 
     {{-- Marchandise payée mais laissée en magasin --}}
-    @if($sale->delivery_status === 'to_deliver')
+    @if($sale->isAwaitingCollection())
     <hr class="divider">
     <div class="center bold" style="border:1px dashed #000;padding:6px;margin-top:4px;">
         ⚠ MARCHANDISE À RETIRER<br>

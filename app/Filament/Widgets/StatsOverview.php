@@ -52,10 +52,29 @@ class StatsOverview extends BaseWidget
      */
     protected function salesQuery(?array $warehouseIds): Builder
     {
+        return $this->documentsQuery($warehouseIds)->withoutCreditNotes();
+    }
+
+    /**
+     * Factures et avoirs finalisés, pour les montants nets.
+     */
+    protected function documentsQuery(?array $warehouseIds): Builder
+    {
         return Sale::query()
             ->where('status', 'completed')
-            ->where(fn ($q) => $q->whereNull('type')->orWhere('type', '!=', 'credit_note'))
             ->when($warehouseIds, fn ($q) => $q->whereIn('warehouse_id', $warehouseIds));
+    }
+
+    /**
+     * Chiffre d'affaires et nombre de ventes entre deux dates. Un avoir est
+     * déduit le jour où il est fait, et la vente qu'il annule n'est plus comptée.
+     */
+    protected function totals(?array $warehouseIds, Carbon $from, Carbon $to): Sale
+    {
+        return $this->documentsQuery($warehouseIds)
+            ->whereBetween('created_at', [$from, $to])
+            ->selectRaw(Sale::netTotalsSql())
+            ->first();
     }
 
     protected function getStats(): array
@@ -69,22 +88,19 @@ class StatsOverview extends BaseWidget
         $endOfLastMonth = now()->subMonthNoOverflow()->endOfMonth();
 
         // ── Chiffre d'affaires du mois ──
-        $caMonth = (float) $this->salesQuery($warehouseIds)
-            ->whereBetween('created_at', [$startOfMonth, $endOfMonth])->sum('total');
-        $caLastMonth = (float) $this->salesQuery($warehouseIds)
-            ->whereBetween('created_at', [$startOfLastMonth, $endOfLastMonth])->sum('total');
+        $month = $this->totals($warehouseIds, $startOfMonth, $endOfMonth);
+        $caMonth = (float) $month->ca;
+        $caLastMonth = (float) $this->totals($warehouseIds, $startOfLastMonth, $endOfLastMonth)->ca;
         $caTrend = $this->trend($caMonth, $caLastMonth);
 
         // ── CA du jour + nb ventes ──
-        $caToday = (float) $this->salesQuery($warehouseIds)
-            ->whereDate('created_at', today())->sum('total');
-        $salesToday = (int) $this->salesQuery($warehouseIds)
-            ->whereDate('created_at', today())->count();
+        $today = $this->totals($warehouseIds, today(), today()->endOfDay());
+        $caToday = (float) $today->ca;
+        $salesToday = (int) $today->nb;
 
         // ── Ventes du mois + panier moyen ──
-        $salesMonth = (int) $this->salesQuery($warehouseIds)
-            ->whereBetween('created_at', [$startOfMonth, $endOfMonth])->count();
-        $panierMoyen = $salesMonth > 0 ? $caMonth / $salesMonth : 0;
+        $salesMonth = (int) $month->nb;
+        $panierMoyen = $salesMonth > 0 ? $month->kept_total / $salesMonth : 0;
 
         // ── Créances clients (impayés, hors factures annulées par avoir) ──
         $receivables = (float) $this->salesQuery($warehouseIds)
@@ -94,8 +110,7 @@ class StatsOverview extends BaseWidget
             ->value('due');
 
         // ── Ventes payées, marchandise à retirer ──
-        $toCollect = (int) $this->salesQuery($warehouseIds)
-            ->where('delivery_status', 'to_deliver')->count();
+        $toCollect = (int) $this->documentsQuery($warehouseIds)->awaitingCollection()->count();
 
         // ── Produits en alerte de stock ──
         $lowStock = Product::where('stock', '<', 10)->count();
@@ -178,9 +193,7 @@ class StatsOverview extends BaseWidget
         $data = [];
         for ($i = 6; $i >= 0; $i--) {
             $day = today()->subDays($i);
-            $data[] = (float) $this->salesQuery($warehouseIds)
-                ->whereDate('created_at', $day)
-                ->sum('total');
+            $data[] = (float) $this->totals($warehouseIds, $day, $day->copy()->endOfDay())->ca;
         }
         return $data;
     }

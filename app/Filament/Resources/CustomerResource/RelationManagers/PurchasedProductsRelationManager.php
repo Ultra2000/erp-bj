@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\CustomerResource\RelationManagers;
 
+use App\Models\Sale;
 use App\Models\SaleItem;
 use Filament\Facades\Filament;
 use Filament\Forms;
@@ -35,12 +36,14 @@ class PurchasedProductsRelationManager extends RelationManager
             ->join('products', 'products.id', '=', 'sale_items.product_id')
             ->where('sales.customer_id', $this->getOwnerRecord()->getKey())
             ->where('sales.status', 'completed')
-            ->where(fn ($q) => $q->whereNull('sales.type')->orWhere('sales.type', '!=', 'credit_note'))
             ->selectRaw(
                 'MIN(sale_items.id) as id, sale_items.product_id, products.name as product_name, '
-                . 'SUM(sale_items.quantity) as qty, SUM(sale_items.total_price) as montant, MAX(sales.created_at) as dernier'
+                . 'SUM(' . Sale::signedSql('sale_items.quantity') . ') as qty, SUM(' . Sale::signedSql('sale_items.total_price') . ') as montant, '
+                . 'MAX(CASE WHEN ' . Sale::isCreditNoteSql() . ' THEN NULL ELSE sales.created_at END) as dernier'
             )
-            ->groupBy('sale_items.product_id', 'products.name');
+            ->groupBy('sale_items.product_id', 'products.name')
+            // Article entièrement rendu par un avoir : il n'est plus acheté
+            ->having('qty', '>', 0);
     }
 
     public function table(Table $table): Table

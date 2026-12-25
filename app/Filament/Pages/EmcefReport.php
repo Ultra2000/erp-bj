@@ -86,9 +86,9 @@ class EmcefReport extends Page implements HasForms, HasTable
         $totalVAT = (clone $query)->where('type', '!=', 'credit_note')->sum('total_vat');
         $totalTTC = (clone $query)->where('type', '!=', 'credit_note')->sum('total');
         
-        $creditNotesHT = (clone $query)->where('type', 'credit_note')->sum('total_ht');
-        $creditNotesVAT = (clone $query)->where('type', 'credit_note')->sum('total_vat');
-        $creditNotesTTC = (clone $query)->where('type', 'credit_note')->sum('total');
+        $creditNotesHT = (clone $query)->where('type', 'credit_note')->sum(DB::raw('ABS(total_ht)'));
+        $creditNotesVAT = (clone $query)->where('type', 'credit_note')->sum(DB::raw('ABS(total_vat)'));
+        $creditNotesTTC = (clone $query)->where('type', 'credit_note')->sum(DB::raw('ABS(total)'));
 
         // Net (Factures - Avoirs)
         $netHT = $totalHT - $creditNotesHT;
