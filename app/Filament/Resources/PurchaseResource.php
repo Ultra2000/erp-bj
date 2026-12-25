@@ -238,7 +238,7 @@ class PurchaseResource extends Resource
                                     ->columnSpan(1),
                                 Forms\Components\Select::make('vat_rate')
                                     ->label('TVA')
-                                    ->options(Product::getCommonVatRates())
+                                    ->options(fn (Forms\Get $get) => Product::getCommonVatRates($get('vat_rate')))
                                     ->default(0)
                                     ->formatStateUsing(fn ($state) => (float) $state)
                                     ->selectablePlaceholder(false)

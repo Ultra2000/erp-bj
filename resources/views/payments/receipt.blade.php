@@ -421,7 +421,7 @@
                         @if(optional($sale->customer)->registration_number)IFU: {{ $sale->customer->registration_number }}<br>@endif
                         @if(optional($sale->customer)->address){{ $sale->customer->address }}<br>@endif
                         @if(optional($sale->customer)->phone)Tel: {{ $sale->customer->phone }}<br>@endif
-                        @if(optional($sale->customer)->email){{ $sale->customer->email }}@endif
+                        @if(optional($sale->customer)->printable_email){{ $sale->customer->printable_email }}@endif
                     </div>
                 </div>
             </td>

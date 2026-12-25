@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CashSession;
 use App\Models\Sale;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -58,12 +59,13 @@ class CashReportController extends Controller
 
         // Statistiques par mode de paiement (depuis la table payments pour tout inclure)
         $allPayments = $session->getCountedPayments();
+        $creditedIds = $session->creditedSaleIds();
 
         $totalSalesAmount = floatval($session->total_sales);
 
-        $getPaymentStat = function ($method) use ($allPayments, $totalSalesAmount) {
+        $getPaymentStat = function ($method) use ($allPayments, $creditedIds, $totalSalesAmount) {
             $methodPayments = $allPayments->where('payment_method', $method);
-            $count = $methodPayments->where('amount', '>', 0)->count();
+            $count = $methodPayments->where('amount', '>', 0)->whereNotIn('payable_id', $creditedIds)->count();
             $total = floatval($methodPayments->sum('amount'));
             $percentage = $totalSalesAmount > 0 ? ($total / $totalSalesAmount) * 100 : 0;
             return [
@@ -73,22 +75,8 @@ class CashReportController extends Controller
             ];
         };
 
-        // Produits les plus vendus
-        $topProducts = DB::table('sale_items')
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->join('products', 'sale_items.product_id', '=', 'products.id')
-            ->where('sales.cash_session_id', $session->id)
-            ->where('sales.status', 'completed')
-            ->whereRaw('NOT (' . Sale::isCreditNoteSql() . ')')
-            ->select(
-                'products.name',
-                DB::raw('SUM(sale_items.quantity) as total_quantity'),
-                DB::raw('SUM(sale_items.total_price) as total_amount')
-            )
-            ->groupBy('products.id', 'products.name')
-            ->orderByDesc('total_quantity')
-            ->limit(10)
-            ->get();
+        // Produits les plus vendus, sans les ventes annulées par un avoir
+        $topProducts = $this->topProducts($sales->except($creditedIds->all()));
 
         $isSqlite = DB::connection()->getDriverName() === 'sqlite';
         $hourSql = $isSqlite ? "strftime('%H', created_at)" : "HOUR(created_at)";
@@ -96,6 +84,7 @@ class CashReportController extends Controller
         // Ventes par heure
         $salesByHour = Sale::withoutGlobalScopes()
             ->countedIn($session)
+            ->whereNotIn('id', $creditedIds)
             ->select(
                 DB::raw("$hourSql as hour"),
                 DB::raw('COUNT(*) as count'),
@@ -144,11 +133,12 @@ class CashReportController extends Controller
                 ];
             }),
             'sales_by_hour' => $salesByHour,
-            'sales' => $sales->map(function ($sale) {
+            'sales' => $sales->map(function ($sale) use ($creditedIds) {
                 return [
                     'id' => $sale->id,
                     'invoice_number' => $sale->invoice_number,
                     'total' => floatval($sale->total),
+                    'credited' => $creditedIds->contains($sale->id),
                     'payment_method' => $sale->payment_method,
                     'items_count' => $sale->items->sum('quantity'),
                     'created_at' => $sale->created_at->toISOString(),
@@ -167,6 +157,23 @@ class CashReportController extends Controller
                 ];
             })->values(),
         ]);
+    }
+
+    /** Dix produits les plus vendus parmi ces ventes. */
+    private function topProducts(Collection $sales): \Illuminate\Support\Collection
+    {
+        return DB::table('sale_items')
+            ->join('products', 'sale_items.product_id', '=', 'products.id')
+            ->whereIn('sale_items.sale_id', $sales->modelKeys())
+            ->select(
+                'products.name',
+                DB::raw('SUM(sale_items.quantity) as total_quantity'),
+                DB::raw('SUM(sale_items.total_price) as total_amount')
+            )
+            ->groupBy('products.id', 'products.name')
+            ->orderByDesc('total_quantity')
+            ->limit(10)
+            ->get();
     }
 
     /**
@@ -199,36 +206,24 @@ class CashReportController extends Controller
 
         // Stats par paiement (depuis payments pour inclure encaissements)
         $allPayments = $session->getCountedPayments();
-        $paymentStats = $allPayments->groupBy('payment_method')->map(function ($group, $method) {
+        $creditedIds = $session->creditedSaleIds();
+        $paymentStats = $allPayments->groupBy('payment_method')->map(function ($group, $method) use ($creditedIds) {
             return (object) [
                 'payment_method' => $method,
-                'count' => $group->where('amount', '>', 0)->count(),
+                'count' => $group->where('amount', '>', 0)->whereNotIn('payable_id', $creditedIds)->count(),
                 'total' => $group->sum('amount'),
             ];
         });
 
-        // Top produits
-        $topProducts = DB::table('sale_items')
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->join('products', 'sale_items.product_id', '=', 'products.id')
-            ->where('sales.cash_session_id', $session->id)
-            ->where('sales.status', 'completed')
-            ->whereRaw('NOT (' . Sale::isCreditNoteSql() . ')')
-            ->select(
-                'products.name',
-                DB::raw('SUM(sale_items.quantity) as total_quantity'),
-                DB::raw('SUM(sale_items.total_price) as total_amount')
-            )
-            ->groupBy('products.id', 'products.name')
-            ->orderByDesc('total_quantity')
-            ->limit(10)
-            ->get();
+        // Top produits, sans les ventes annulées par un avoir
+        $topProducts = $this->topProducts($sales->except($creditedIds->all()));
 
         $company = \App\Models\Company::find($companyId);
 
         $pdf = Pdf::loadView('reports.cash-session', [
             'session' => $session,
             'sales' => $sales,
+            'creditedIds' => $creditedIds->intersect($sales->modelKeys()),
             'collections' => $collectionPayments,
             'refunds' => $session->getRefundPayments(),
             'paymentStats' => $paymentStats,
@@ -270,6 +265,7 @@ class CashReportController extends Controller
         $collectionPayments = $session->getCollectionPayments($sales->pluck('id')->toArray());
 
         $refunds = $session->getRefundPayments();
+        $creditedIds = $session->creditedSaleIds();
 
         // Créer le CSV
         $filename = 'rapport-caisse-' . \App\Support\DateHelper::fmt($session->opened_at, 'Y-m-d') . '.csv';
@@ -279,7 +275,7 @@ class CashReportController extends Controller
             'Content-Disposition' => "attachment; filename=\"$filename\"",
         ];
 
-        $callback = function () use ($session, $sales, $collectionPayments, $refunds) {
+        $callback = function () use ($session, $sales, $collectionPayments, $refunds, $creditedIds) {
             $file = fopen('php://output', 'w');
             
             // BOM UTF-8 pour Excel
@@ -317,7 +313,7 @@ class CashReportController extends Controller
 
             foreach ($sales as $sale) {
                 fputcsv($file, [
-                    $sale->invoice_number,
+                    $sale->invoice_number . ($creditedIds->contains($sale->id) ? ' (annulée par avoir)' : ''),
                     \App\Support\DateHelper::fmt($sale->created_at, 'H:i'),
                     ucfirst($sale->payment_method),
                     $sale->items->sum('quantity'),
@@ -330,7 +326,7 @@ class CashReportController extends Controller
             // Détail par vente avec produits
             fputcsv($file, ['DÉTAIL PAR TICKET'], ';');
             foreach ($sales as $sale) {
-                fputcsv($file, ['Ticket ' . $sale->invoice_number . ' - ' . \App\Support\DateHelper::fmt($sale->created_at, 'H:i')], ';');
+                fputcsv($file, ['Ticket ' . $sale->invoice_number . ($creditedIds->contains($sale->id) ? ' (annulée par avoir)' : '') . ' - ' . \App\Support\DateHelper::fmt($sale->created_at, 'H:i')], ';');
                 fputcsv($file, ['Produit', 'Qté', 'Prix unit.', 'Total'], ';');
                 foreach ($sale->items as $item) {
                     fputcsv($file, [

@@ -428,7 +428,7 @@
                         {{ $quote->customer->zip_code }} {{ $quote->customer->city }}<br>
                     @endif
                     @if($quote->customer->phone)Tél : {{ $quote->customer->phone }}<br>@endif
-                    @if($quote->customer->email)Email : {{ $quote->customer->email }}@endif
+                    @if($quote->customer->printable_email)Email : {{ $quote->customer->printable_email }}@endif
                 </p>
             </div>
             @endif

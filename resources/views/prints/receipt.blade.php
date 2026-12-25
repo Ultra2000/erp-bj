@@ -227,7 +227,7 @@
         <span>N°: {{ $sale->invoice_number }}</span>
         <span>@dt($sale->created_at, 'd/m/Y H:i')</span>
     </div>
-    @if($sale->customer && $sale->customer->email !== 'walkin@pos.local')
+    @if($sale->customer && ! in_array($sale->customer->email, \App\Models\Customer::WALK_IN_EMAILS, true))
     <div class="meta-row">
         <span>Client: {{ $sale->customer->name }}</span>
     </div>
@@ -315,7 +315,15 @@
 
         {{-- Paiement partiel : montant payé et reste à payer --}}
         @php $remainingToPay = $sale->remaining_amount; @endphp
-        @if($sale->payment_status === 'partial' || $sale->payment_status === 'unpaid' || $remainingToPay > 0)
+        @if($sale->isCreditNote())
+        @if($sale->refunded_amount > 0)
+        <hr class="divider">
+        <div class="total-row">
+            <span>Remboursé au client</span>
+            <span>{{ number_format($sale->refunded_amount, 0, ',', ' ') }} FCFA</span>
+        </div>
+        @endif
+        @elseif($sale->payment_status === 'partial' || $sale->payment_status === 'unpaid' || $remainingToPay > 0)
         <hr class="divider">
         <div class="total-row">
             <span>Montant payé</span>

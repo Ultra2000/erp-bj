@@ -662,26 +662,40 @@ class Product extends Model
     /**
      * Taux de TVA courants
      * Bénin: 18% standard, 0% exonéré
+     *
+     * Les clés sont des textes : PHP arrondirait 5.50 à 5. Un taux déjà
+     * enregistré mais absent de la liste y est ajouté, sinon le champ
+     * afficherait le premier taux à sa place.
      */
-    public static function getCommonVatRates(): array
+    public static function getCommonVatRates(mixed $current = null): array
+    {
+        $rates = static::standardVatRates();
+        $key = is_numeric($current) ? (string) (float) $current : null;
+
+        return $key === null || isset($rates[$key])
+            ? $rates
+            : $rates + [$key => str_replace('.', ',', $key) . '%'];
+    }
+
+    private static function standardVatRates(): array
     {
         $company = \Filament\Facades\Filament::getTenant();
         
         // Si e-MCeF est activé (Bénin), utiliser les taux béninois
         if ($company?->emcef_enabled) {
             return [
-                18.00 => '18% - TVA standard (Groupe A)',
-                0.00 => '0% - Exonéré (Groupe B)',
+                '18' => '18% - TVA standard (Groupe A)',
+                '0' => '0% - Exonéré (Groupe B)',
             ];
         }
         
         // Taux par défaut (internationaux)
         return [
-            20.00 => '20% - Taux normal',
-            18.00 => '18% - TVA standard',
-            10.00 => '10% - Taux intermédiaire',
-            5.50 => '5,5% - Taux réduit',
-            0.00 => '0% - Exonéré',
+            '20' => '20% - Taux normal',
+            '18' => '18% - TVA standard',
+            '10' => '10% - Taux intermédiaire',
+            '5.5' => '5,5% - Taux réduit',
+            '0' => '0% - Exonéré',
         ];
     }
 }

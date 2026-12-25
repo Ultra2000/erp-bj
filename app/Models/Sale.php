@@ -747,6 +747,12 @@ class Sale extends Model
         };
     }
 
+    /** Argent rendu au client par cet avoir, tous moyens confondus. */
+    public function getRefundedAmountAttribute(): float
+    {
+        return abs((float) $this->payments->where('amount', '<', 0)->sum('amount'));
+    }
+
     /**
      * La facture a-t-elle un avoir (donc elle est annulée) ?
      */

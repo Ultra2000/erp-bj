@@ -137,7 +137,8 @@ class ProductResource extends Resource
                                     }),
                                 Forms\Components\Select::make('vat_rate_purchase')
                                     ->label('TVA Achat')
-                                    ->options(Product::getCommonVatRates())
+                                    ->options(fn (Forms\Get $get) => Product::getCommonVatRates($get('vat_rate_purchase')))
+                                    ->formatStateUsing(fn ($state) => (float) $state)
                                     ->default(0.00)
                                     ->live()
                                     ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
@@ -193,7 +194,8 @@ class ProductResource extends Resource
                                     }),
                                 Forms\Components\Select::make('vat_rate_sale')
                                     ->label('TVA Vente')
-                                    ->options(Product::getCommonVatRates())
+                                    ->options(fn (Forms\Get $get) => Product::getCommonVatRates($get('vat_rate_sale')))
+                                    ->formatStateUsing(fn ($state) => (float) $state)
                                     ->default(0.00)
                                     ->live()
                                     ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {

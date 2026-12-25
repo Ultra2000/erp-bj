@@ -158,7 +158,10 @@ class CashSession extends Model
         $collections = $payments->filter(fn (Payment $p) => $p->amount > 0 && ! $sales->has($p->payable_id));
         $refunds = $payments->filter(fn (Payment $p) => $p->amount < 0);
 
-        $this->sales_count = $sales->count() + $collections->unique('payable_id')->count();
+        // Une vente annulée par un avoir n'est plus une vente, ni une facture encaissée
+        $creditedIds = $this->creditedSaleIds();
+        $this->sales_count = $sales->except($creditedIds->all())->count()
+            + $collections->pluck('payable_id')->unique()->diff($creditedIds)->count();
         $this->total_sales = $sales->sum('total') + $collections->sum('amount') + $refunds->sum('amount');
 
         // Anciens avoirs (sans paiement de remboursement) faits avant la clôture
@@ -213,6 +216,37 @@ class CashSession extends Model
         $this->save();
 
         return $this;
+    }
+
+    /**
+     * Ventes de cette caisse annulées par un avoir, et factures dont elle a rendu
+     * l'argent : elles restent dans les listes, mais ne comptent plus dans le
+     * nombre de ventes ni dans les produits vendus. Une vente remboursée après la
+     * clôture, ou par une autre caisse, reste comptée ici : son argent est toujours
+     * dans le total de cette caisse.
+     *
+     * @return Collection<int, int>
+     */
+    public function creditedSaleIds(): Collection
+    {
+        $notes = Sale::withoutGlobalScopes()
+            ->where('type', 'credit_note')
+            ->where('status', 'completed')
+            ->whereIn('parent_id', Sale::withoutGlobalScopes()->countedIn($this)->select('sales.id'))
+            ->where(fn ($q) => $q->whereNull('cash_session_id')->orWhere('cash_session_id', $this->id))
+            ->when($this->closed_at, fn ($q) => $q->where('created_at', '<=', $this->closed_at))
+            ->pluck('parent_id', 'id');
+
+        $refundedElsewhere = Payment::withoutGlobalScopes()
+            ->where('payable_type', Sale::class)
+            ->whereIn('payable_id', $notes->keys())
+            ->where('amount', '<', 0)
+            ->where(fn ($q) => $q->whereNull('cash_session_id')->orWhere('cash_session_id', '!=', $this->id))
+            ->pluck('payable_id');
+
+        $refundedHere = $this->getRefundPayments()->flatMap(fn (Payment $payment) => [$payment->payable_id, $payment->payable?->parent_id]);
+
+        return $notes->except($refundedElsewhere->all())->merge($refundedHere)->filter()->unique()->values();
     }
 
     /**

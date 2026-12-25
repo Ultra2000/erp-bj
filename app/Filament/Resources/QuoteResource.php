@@ -119,7 +119,7 @@ class QuoteResource extends Resource
                                             if ($product) {
                                                 $set('unit_price', $product->price);
                                                 $set('description', $product->name);
-                                                $set('vat_rate', $product->vat_rate_sale ?? 20);
+                                                $set('vat_rate', (float) ($product->vat_rate_sale ?? 20));
                                                 $set('vat_category', $product->vat_category ?? 'S');
                                             }
                                         }
@@ -151,7 +151,8 @@ class QuoteResource extends Resource
                                     ->columnSpan(1),
                                 Forms\Components\Select::make('vat_rate')
                                     ->label('TVA')
-                                    ->options(Product::getCommonVatRates())
+                                    ->options(fn (Forms\Get $get) => Product::getCommonVatRates($get('vat_rate')))
+                                    ->formatStateUsing(fn ($state) => (float) $state)
                                     ->default(20.00)
                                     ->live()
                                     ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {

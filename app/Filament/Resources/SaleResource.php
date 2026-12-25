@@ -440,7 +440,8 @@ class SaleResource extends Resource
                                     }),
                                 Forms\Components\Select::make('vat_rate')
                                     ->label('TVA')
-                                    ->options(Product::getCommonVatRates())
+                                    ->options(fn (Forms\Get $get) => Product::getCommonVatRates($get('vat_rate')))
+                                    ->formatStateUsing(fn ($state) => (float) $state)
                                     ->default(0.00)
                                     ->selectablePlaceholder(false)
                                     ->live()

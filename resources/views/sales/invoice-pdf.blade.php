@@ -426,7 +426,7 @@
     $discountAmount = $totalAvantRemise * ($discountPercent / 100);
 
     // Fonction montant en lettres
-    function amountToWordsFrSalePdf($number, $currency = 'EUR') {
+    if (!function_exists('amountToWordsFrSalePdf')) { function amountToWordsFrSalePdf($number, $currency = 'EUR') {
         $fmt = new \NumberFormatter('fr_FR', \NumberFormatter::SPELLOUT);
         $euros = floor($number);
         $centimes = round(($number - $euros) * 100);
@@ -448,10 +448,10 @@
             $text .= ' et ' . $fmt->format($centimes) . ' ' . $centimeWord;
         }
         return $text;
-    }
+    } }
 
     $statusLabels = [
-        'completed' => 'Validée',
+        'completed' => $sale->isCreditNote() ? 'Validé' : 'Validée',
         'pending' => 'En attente',
         'cancelled' => 'Annulée'
     ];
@@ -492,9 +492,12 @@
                     $payLabels = ['paid' => 'Payé', 'partial' => 'Partiellement payé', 'unpaid' => 'Non payé', 'pending' => 'Non payé', 'cancelled' => 'Annulée'];
                     $payColor = $payStatus === 'paid' ? '#166534' : ($payStatus === 'cancelled' ? '#64748b' : '#b45309');
                 @endphp
+                {{-- Un avoir n'est ni payé ni annulé : c'est lui qui annule la facture --}}
+                @unless($sale->isCreditNote())
                 <br><span class="status-badge" style="border-color:{{ $payColor }};color:{{ $payColor }};margin-top:4px;">
                     {{ $payLabels[$payStatus] ?? 'Non payé' }}
                 </span>
+                @endunless
             </td>
         </tr>
     </table>
@@ -525,7 +528,7 @@
                         @if(optional($sale->customer)->address){{ $sale->customer->address }}<br>@endif
                         @if(optional($sale->customer)->zip_code || optional($sale->customer)->city){{ optional($sale->customer)->zip_code }} {{ optional($sale->customer)->city }}<br>@endif
                         @if(optional($sale->customer)->phone)Tel: {{ $sale->customer->phone }}<br>@endif
-                        @if(optional($sale->customer)->email){{ $sale->customer->email }}@endif
+                        @if(optional($sale->customer)->printable_email){{ $sale->customer->printable_email }}@endif
                     </div>
                 </div>
             </td>
@@ -680,6 +683,23 @@
                         $remainingInv = max(0, round($netDueInv - $amountPaidInv));
                         $lastPaymentInv = $sale->payments->sortByDesc('payment_date')->first();
                     @endphp
+                    @if($sale->isCreditNote())
+                    @if($sale->refunded_amount > 0)
+                    <div class="totals-row" style="border-top:1px dashed #ccc;">
+                        <table class="totals-row-table">
+                            <tr>
+                                <td class="totals-label">Remboursé au client</td>
+                                <td class="totals-value">{{ number_format($sale->refunded_amount, 0, ',', ' ') }} {{ $currency }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    @endif
+                    @if($sale->parent)
+                    <div class="totals-row" style="text-align:center;padding:4px 10px;font-size:8px;font-weight:bold;color:#166534;">
+                        CET AVOIR ANNULE LA FACTURE {{ $sale->parent->invoice_number }}
+                    </div>
+                    @endif
+                    @else
                     <div class="totals-row" style="border-top:1px dashed #ccc;">
                         <table class="totals-row-table">
                             <tr>
@@ -716,6 +736,7 @@
                         FACTURE PAYÉE INTÉGRALEMENT
                     </div>
                     @endif
+                    @endif
                     <div class="amount-words">
                         {{ amountToWordsFrSalePdf($sale->aib_amount > 0 ? ($grandTotal + $sale->aib_amount) : $grandTotal, $currency) }}
                     </div>
@@ -728,7 +749,7 @@
 <!-- HISTORIQUE DES PAIEMENTS (si plusieurs versements) -->
 @if($sale->payments->count() >= 2)
 <div class="items-section">
-    <div class="section-title">Historique des paiements</div>
+    <div class="section-title">{{ $sale->isCreditNote() ? 'Remboursements' : 'Historique des paiements' }}</div>
     <table class="items-table">
         <thead>
             <tr>
@@ -742,12 +763,12 @@
                 <tr>
                     <td>@dt($pay->payment_date, 'd/m/Y')</td>
                     <td>{{ \App\Models\Payment::METHODS[$pay->payment_method] ?? ucfirst($pay->payment_method ?? '-') }}</td>
-                    <td class="text-right">{{ number_format($pay->amount, 0, ',', ' ') }} {{ $currency }}</td>
+                    <td class="text-right">{{ number_format($sale->isCreditNote() ? abs($pay->amount) : $pay->amount, 0, ',', ' ') }} {{ $currency }}</td>
                 </tr>
             @endforeach
             <tr>
-                <td colspan="2" class="text-right" style="font-weight:bold;border-top:1px solid #ccc;">Total réglé</td>
-                <td class="text-right" style="font-weight:bold;border-top:1px solid #ccc;">{{ number_format($sale->payments->sum('amount'), 0, ',', ' ') }} {{ $currency }}</td>
+                <td colspan="2" class="text-right" style="font-weight:bold;border-top:1px solid #ccc;">{{ $sale->isCreditNote() ? 'Total remboursé' : 'Total réglé' }}</td>
+                <td class="text-right" style="font-weight:bold;border-top:1px solid #ccc;">{{ number_format($sale->isCreditNote() ? $sale->refunded_amount : $sale->payments->sum('amount'), 0, ',', ' ') }} {{ $currency }}</td>
             </tr>
         </tbody>
     </table>

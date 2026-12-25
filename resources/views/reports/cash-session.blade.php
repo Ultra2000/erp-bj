@@ -370,7 +370,7 @@
 
         @if($sales->count() > 0)
         <div class="section">
-            <div class="section-title">Liste des Ventes ({{ $sales->count() }} tickets)</div>
+            <div class="section-title">Liste des Ventes ({{ $sales->count() }} tickets{{ $creditedIds->isNotEmpty() ? ', dont ' . $creditedIds->count() . ' annulé(s) par avoir' : '' }})</div>
             <table class="sales">
                 <thead>
                     <tr>
@@ -384,7 +384,7 @@
                 <tbody>
                     @foreach($sales as $sale)
                     <tr>
-                        <td>{{ $sale->invoice_number }}</td>
+                        <td>{{ $sale->invoice_number }}@if($creditedIds->contains($sale->id)) <em>(annulée par avoir)</em>@endif</td>
                         <td>@dt($sale->created_at, 'H:i')</td>
                         <td class="center">
                             @switch($sale->payment_method)

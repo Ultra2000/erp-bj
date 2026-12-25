@@ -310,8 +310,8 @@
                 @if($quote->customer->phone)
                     Tél: {{ $quote->customer->phone }}<br>
                 @endif
-                @if($quote->customer->email)
-                    {{ $quote->customer->email }}
+                @if($quote->customer->printable_email)
+                    {{ $quote->customer->printable_email }}
                 @endif
             </div>
         </div>

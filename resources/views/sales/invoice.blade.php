@@ -471,7 +471,7 @@
         return 0;
     });
 
-    function amountToWordsFr($number, $currency = 'EUR') {
+    if (!function_exists('amountToWordsFr')) { function amountToWordsFr($number, $currency = 'EUR') {
         $fmt = new \NumberFormatter('fr_FR', \NumberFormatter::SPELLOUT);
         $euros = floor($number);
         $centimes = round(($number - $euros) * 100);
@@ -493,7 +493,7 @@
             $text .= ' et ' . $fmt->format($centimes) . ' ' . $centimeWord;
         }
         return $text;
-    }
+    } }
 
     $currencyNames = [
         'EUR' => 'euros',
@@ -505,7 +505,7 @@
     $currencyInWords = $currencyNames[$currency] ?? $currency;
 
     $statusLabels = [
-        'completed' => 'Payée',
+        'completed' => $sale->isCreditNote() ? 'Validé' : 'Payée',
         'pending' => 'En attente',
         'cancelled' => 'Annulée'
     ];
@@ -580,7 +580,7 @@
                     @if(optional($sale->customer)->address){{ $sale->customer->address }}<br>@endif
                     @if(optional($sale->customer)->zip_code || optional($sale->customer)->city){{ optional($sale->customer)->zip_code }} {{ optional($sale->customer)->city }}<br>@endif
                     @if(optional($sale->customer)->phone)Tél: {{ $sale->customer->phone }}<br>@endif
-                    @if(optional($sale->customer)->email){{ $sale->customer->email }}@endif
+                    @if(optional($sale->customer)->printable_email){{ $sale->customer->printable_email }}@endif
                 </p>
             </div>
         </div>

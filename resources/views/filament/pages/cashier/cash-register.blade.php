@@ -1365,7 +1365,7 @@
                                             <template x-for="sale in (reportData.sales || [])" :key="sale.id">
                                                 <tr class="text-gray-700 dark:text-gray-300">
                                                     <td class="py-2" x-text="formatDate(sale.created_at).split(' ')[1]"></td>
-                                                    <td class="py-2 font-mono text-xs" x-text="'#' + sale.id"></td>
+                                                    <td class="py-2 font-mono text-xs"><span x-text="'#' + sale.id"></span><span x-show="sale.credited" class="ml-1 font-sans text-red-600 dark:text-red-400">Annulée par avoir</span></td>
                                                     <td class="py-2 text-center" x-text="sale.items_count"></td>
                                                     <td class="py-2">
                                                         <span class="px-2 py-1 rounded-full text-xs font-medium"
@@ -1378,7 +1378,7 @@
                                                               x-text="sale.payment_method === 'cash' ? '💵 Espèces' : sale.payment_method === 'card' ? '💳 Carte' : sale.payment_method === 'mobile' ? '📱 Mobile' : '🔀 Mixte'">
                                                         </span>
                                                     </td>
-                                                    <td class="py-2 text-right font-semibold" x-text="formatPrice(sale.total)"></td>
+                                                    <td class="py-2 text-right font-semibold" :class="sale.credited && 'line-through opacity-50'" x-text="formatPrice(sale.total)"></td>
                                                 </tr>
                                             </template>
                                             <template x-if="!reportData.sales || reportData.sales.length === 0">

@@ -35,6 +35,9 @@ class Customer extends Model
             ->dontLogIfAttributesChangedOnly(['updated_at']);
     }
 
+    /** Adresses techniques du « Client comptoir » créé par la caisse. */
+    public const WALK_IN_EMAILS = ['walkin@pos.local', 'walkin@example.com'];
+
     protected $fillable = [
         'company_id',
         'zone_id',
@@ -151,5 +154,11 @@ class Customer extends Model
             'balance_after' => (int) $this->fresh()->savings_balance, // solde inchangé
             'created_by' => auth()->id(),
         ], $meta));
+    }
+
+    /** Adresse à imprimer sur les documents, sauf celle, technique, du client comptoir. */
+    public function getPrintableEmailAttribute(): ?string
+    {
+        return in_array($this->email, self::WALK_IN_EMAILS, true) ? null : $this->email;
     }
 }
