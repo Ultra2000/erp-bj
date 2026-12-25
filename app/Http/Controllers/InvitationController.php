@@ -60,6 +60,10 @@ class InvitationController extends Controller
         if ($existingUser) {
             // Utilisateur existant - l'ajouter à l'entreprise
             $user = $existingUser;
+            if (! $user->is_active) {
+                return redirect()->route('login')
+                    ->with('error', 'Ce compte est désactivé. Adressez-vous à votre responsable.');
+            }
         } else {
             // Nouvel utilisateur - valider et créer le compte
             $validated = $request->validate([

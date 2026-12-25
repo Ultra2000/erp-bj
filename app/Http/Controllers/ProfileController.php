@@ -48,6 +48,12 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
+        if ($user->hasWorked()) {
+            return Redirect::route('profile.edit')->withErrors([
+                'password' => 'Ce compte a un historique (caisses, ventes…) et ne peut pas être supprimé. Demandez à votre responsable de le désactiver.',
+            ], 'userDeletion');
+        }
+
         Auth::logout();
 
         $user->delete();

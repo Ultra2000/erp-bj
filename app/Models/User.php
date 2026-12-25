@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Activitylog\LogOptions;
@@ -67,6 +69,97 @@ class User extends Authenticatable implements FilamentUser, HasTenants
             ->useLogName('users')
             ->setDescriptionForEvent(fn(string $eventName) => "Utilisateur {$eventName}")
             ->dontLogIfAttributesChangedOnly(['updated_at', 'password', 'remember_token']);
+    }
+
+    protected static function booted(): void
+    {
+        // Supprimer un compte efface en cascade ses caisses, devis et bons de livraison :
+        // refusé partout (écrans, page « profil »), il faut désactiver le compte.
+        static::deleting(fn (User $user) => $user->hasWorked() ? false : null);
+    }
+
+    /**
+     * Où cette personne laisse une trace de son travail.
+     */
+    private const WORK_COLUMNS = [
+        'activity_log' => ['causer_id'],
+        'cash_sessions' => ['user_id'],
+        'sales' => ['created_by'],
+        'payments' => ['created_by'],
+        'quotes' => ['user_id'],
+        'delivery_notes' => ['user_id'],
+        'recurring_orders' => ['user_id'],
+        'order_approvals' => ['requested_by', 'approved_by'],
+        'purchases' => ['created_by'],
+        'purchase_payments' => ['user_id', 'created_by'],
+        'stock_movements' => ['user_id'],
+        'stock_transfers' => ['requested_by', 'approved_by', 'shipped_by', 'received_by'],
+        'inventories' => ['created_by', 'validated_by'],
+        'inventory_items' => ['counted_by'],
+        'savings_transactions' => ['created_by'],
+        'expenses' => ['user_id', 'created_by'],
+        'accounting_entries' => ['created_by'],
+        'invitations' => ['invited_by'],
+        'leave_requests' => ['approved_by'],
+        'audit_logs' => ['user_id'],
+    ];
+
+    /**
+     * A-t-elle déjà travaillé, dans n'importe quelle entreprise ?
+     */
+    public function hasWorked(): bool
+    {
+        foreach (self::WORK_COLUMNS as $table => $columns) {
+            $found = DB::table($table)
+                ->where(fn ($q) => collect($columns)->each(fn (string $column) => $q->orWhere($column, $this->id)))
+                // Modifier son propre compte n'est pas travailler
+                ->when($table === 'activity_log', fn ($q) => $q
+                    ->where('causer_type', $this->getMorphClass())
+                    ->where(fn ($q) => $q->whereNull('subject_id')
+                        ->orWhere('subject_id', '!=', $this->id)
+                        ->orWhere('subject_type', '!=', $this->getMorphClass())))
+                ->exists();
+            if ($found) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * $actor peut-il désactiver, réactiver ou supprimer ce compte ?
+     * Jamais le sien, ni celui d'un responsable au-dessus de lui.
+     */
+    public function canBeManagedBy(User $actor, ?Company $company = null): bool
+    {
+        return ! $this->is($actor)
+            && ($actor->is_super_admin || (! $this->is_super_admin && ($actor->isAdminOf($company) || ! $this->isAdminOf($company))));
+    }
+
+    public function canBeDeletedBy(User $actor, ?Company $company = null): bool
+    {
+        return $this->canBeManagedBy($actor, $company)
+            && ! $this->worksElsewhere($company, $actor)
+            && ! once(fn () => $this->hasWorked()); // demandé plusieurs fois par ligne affichée
+    }
+
+    /**
+     * Appartient-elle à une autre entreprise, que $actor ne dirige pas ?
+     * Un compte est unique : le fermer ici le fermerait aussi là-bas.
+     */
+    public function worksElsewhere(?Company $company, User $actor): bool
+    {
+        if (! $company || $actor->is_super_admin) {
+            return false;
+        }
+
+        // Les rôles sont d'ordinaire filtrés sur l'entreprise affichée
+        $ran = $actor->roles()->withoutGlobalScopes()
+            ->whereIn('roles.slug', ['admin', 'administrateur', 'Administrateur'])
+            ->pluck('model_has_roles.company_id');
+
+        return $this->companies()->whereNotIn('companies.id', $ran->push($company->id))->exists();
     }
 
     public function companies(): BelongsToMany
@@ -137,6 +230,31 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     public function isCashier(): bool
     {
         return $this->hasRole('cashier') || $this->hasRole('caissier') || $this->hasRole('vendeur');
+    }
+
+    /**
+     * Personne qui ne fait que vendre ou encaisser : elle travaille sur l'écran de caisse
+     * et ne voit ni le tableau de bord ni les pages de gestion.
+     *
+     * Reconnaît aussi un rôle créé par l'entreprise (« Caissier vendeur »), d'après ses droits.
+     */
+    public function isTillStaff(?Company $company = null): bool
+    {
+        if ($this->isAdminOf($company)) {
+            return false;
+        }
+        if ($this->hasAnyRole(['cashier', 'caissier', 'vendeur'], $company)) {
+            return true;
+        }
+
+        $rights = $this->rolesForCompany($company)->flatMap(fn (Role $role) => $role->permissions)->pluck('slug')->unique();
+
+        return $rights->intersect(['pos.sell', 'pos.collect'])->isNotEmpty()
+            && $rights->every(fn (string $right) => $right === 'products.view' || in_array(
+                Str::before($right, '.'),
+                ['pos', 'customers', 'sales', 'quotes', 'deliveries', 'tontine', 'expenses'],
+                true
+            ));
     }
 
     /**

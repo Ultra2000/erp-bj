@@ -26,7 +26,7 @@ class SuperadminPanelProvider extends PanelProvider
         return $panel
             ->id('superadmin')
             ->path('system')
-            ->login()
+            ->login(\App\Filament\Pages\Auth\Login::class)
             ->brandName('GestStock - Super Admin')
             ->colors([
                 'primary' => Color::Red,
@@ -63,6 +63,7 @@ class SuperadminPanelProvider extends PanelProvider
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
                 AuthenticateSession::class,
+                \App\Http\Middleware\EnsureAccountIsActive::class,
                 ShareErrorsFromSession::class,
                 VerifyCsrfToken::class,
                 SubstituteBindings::class,

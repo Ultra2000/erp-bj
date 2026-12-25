@@ -28,7 +28,7 @@ class ReportsCenter extends Page implements HasForms
     protected static function isCashierUser(): bool
     {
         $user = auth()->user();
-        return $user && !$user->is_super_admin && !$user->isAdmin() && ($user->isCashier() || $user->isTontinier());
+        return $user && !$user->is_super_admin && !$user->isAdmin() && ($user->isTillStaff() || $user->isTontinier());
     }
 
     public static function shouldRegisterNavigation(): bool

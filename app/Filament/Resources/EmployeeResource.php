@@ -253,6 +253,13 @@ class EmployeeResource extends Resource
             ]);
     }
 
+    /** Mêmes règles que « Désactiver » dans la liste des utilisateurs. */
+    protected static function canSwitchAccount(\App\Models\User $user): bool
+    {
+        return $user->canBeManagedBy(auth()->user(), Filament::getTenant())
+            && ! $user->worksElsewhere(Filament::getTenant(), auth()->user());
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -389,7 +396,7 @@ class EmployeeResource extends Resource
                                     ->send();
                             }
                         })
-                        ->visible(fn (Employee $record) => $record->user && !$record->user->is_active),
+                        ->visible(fn (Employee $record) => $record->user && !$record->user->is_active && static::canSwitchAccount($record->user)),
                     Tables\Actions\Action::make('deactivate_account')
                         ->label('Désactiver le compte')
                         ->icon('heroicon-o-x-circle')
@@ -407,7 +414,7 @@ class EmployeeResource extends Resource
                                     ->send();
                             }
                         })
-                        ->visible(fn (Employee $record) => $record->user && $record->user->is_active),
+                        ->visible(fn (Employee $record) => $record->user && $record->user->is_active && static::canSwitchAccount($record->user)),
                     Tables\Actions\DeleteAction::make(),
                 ]),
             ])

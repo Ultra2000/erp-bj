@@ -34,7 +34,11 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
+            ->login(\App\Filament\Pages\Auth\Login::class)
+            // L'accueil ouvre à chacun son écran (voir RedirectCashierToPOS) : le logo aussi
+            ->homeUrl(fn () => ($company = \Filament\Facades\Filament::getTenant() ?? auth()->user()?->companies()->first())
+                ? route('filament.admin.home', ['tenant' => $company->slug])
+                : null)
             ->registration(Register::class)
             ->tenant(\App\Models\Company::class, slugAttribute: 'slug')
             // Inscription entreprise désactivée - uniquement via Super Admin
@@ -133,6 +137,7 @@ class AdminPanelProvider extends PanelProvider
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
                 AuthenticateSession::class,
+                \App\Http\Middleware\EnsureAccountIsActive::class,
                 ShareErrorsFromSession::class,
                 VerifyCsrfToken::class,
                 SubstituteBindings::class,

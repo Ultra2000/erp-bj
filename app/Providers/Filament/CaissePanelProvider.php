@@ -26,7 +26,7 @@ class CaissePanelProvider extends PanelProvider
         return $panel
             ->id('caisse')
             ->path('caisse')
-            ->login()
+            ->login(\App\Filament\Pages\Auth\Login::class)
             ->tenant(Company::class, slugAttribute: 'slug')
             ->colors([
                 'primary' => Color::Emerald,
@@ -47,6 +47,7 @@ class CaissePanelProvider extends PanelProvider
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                \App\Http\Middleware\EnsureAccountIsActive::class,
                 ShareErrorsFromSession::class,
                 VerifyCsrfToken::class,
                 SubstituteBindings::class,

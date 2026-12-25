@@ -43,7 +43,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(\Filament\Http\Responses\Auth\Contracts\LoginResponse::class, \App\Http\Responses\LoginResponse::class);
     }
 
     /**
@@ -51,6 +51,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Sans cela, un serveur dont le cache Filament date d'avant cet écran refuserait toute connexion
+        \Livewire\Livewire::component('app.filament.pages.auth.login', \App\Filament\Pages\Auth\Login::class);
+
         // Directive Blade @dt : affiche une date/heure dans le fuseau local
         // (stockage UTC -> affichage Africa/Porto-Novo). Ex: @dt($sale->created_at)
         // ou @dt($sale->created_at, 'd/m/Y').

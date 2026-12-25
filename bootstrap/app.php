@@ -13,7 +13,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             \App\Http\Middleware\ModifyContentSecurityPolicy::class,
+            \App\Http\Middleware\EnsureAccountIsActive::class,
         ]);
+        // Avant le contrôle d'accès, qui afficherait sinon une page 403
+        $middleware->prependToPriorityList(
+            \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            \App\Http\Middleware\EnsureAccountIsActive::class,
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Session expirée (jeton CSRF invalide → 419 "Page Expired") :

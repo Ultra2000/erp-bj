@@ -40,6 +40,8 @@ class UserResource extends Resource
                     ->helperText('Donne accès au panneau système global.'),
                 Forms\Components\Toggle::make('is_active')
                     ->label('Actif')
+                    ->helperText('Désactivé : la personne ne peut plus se connecter, son historique est gardé.')
+                    ->disabled(fn (?User $record) => $record?->is(auth()->user()) ?? false)
                     ->default(true),
             ]);
     }
@@ -93,7 +95,7 @@ class UserResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    \App\Filament\Actions\DeleteUsersBulkAction::make(),
                 ]),
             ]);
     }

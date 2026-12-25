@@ -96,7 +96,7 @@ class Guide
             $this->isAdmin(), $this->user->isManager() => 'gerant',
             $this->user->isTontinier() => 'tontinier',
             $this->user->hasRole('vendeur'), $this->user->hasRole('seller') => 'vendeur',
-            $this->user->isCashier() => 'caissier',
+            $this->user->isTillStaff() => 'caissier',
             $this->user->hasRole('magasinier'), $this->user->hasRole('warehouse') => 'magasinier',
             default => '',
         };

@@ -15,7 +15,8 @@ class EditUser extends EditRecord
     {
         return [
             Actions\DeleteAction::make()
-                ->label('Supprimer'),
+                ->label('Supprimer')
+                ->visible(fn () => $this->record->canBeDeletedBy(auth()->user(), Filament::getTenant())),
         ];
     }
 

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\DeleteUsersBulkAction;
+use App\Filament\Actions\ToggleAccountAction;
 use App\Filament\Resources\UserResource\Pages;
 use App\Filament\Resources\UserResource\RelationManagers;
 use App\Filament\Traits\RestrictedForCashier;
@@ -183,6 +185,11 @@ class UserResource extends Resource
                         default => 'success',
                     })
                     ->separator(', '),
+                Tables\Columns\TextColumn::make('is_active')
+                    ->label('Compte')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state) => $state ? 'Actif' : 'Désactivé')
+                    ->color(fn (bool $state) => $state ? 'success' : 'gray'),
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Créé le')
                     ->dateTime('d/m/Y H:i')
@@ -195,6 +202,11 @@ class UserResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                Tables\Filters\TernaryFilter::make('is_active')
+                    ->label('Compte')
+                    ->placeholder('Tous')
+                    ->trueLabel('Actifs')
+                    ->falseLabel('Désactivés'),
                 Tables\Filters\SelectFilter::make('role')
                     ->label('Rôle')
                     ->options(function () use ($tenant) {
@@ -215,17 +227,14 @@ class UserResource extends Resource
             ->actions([
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),
+                ToggleAccountAction::make(),
+                // Seulement pour un compte créé par erreur : les autres se désactivent
                 Tables\Actions\DeleteAction::make()
-                    ->before(function (User $record) use ($tenant) {
-                        // Retirer les rôles de cette entreprise avant suppression
-                        if ($tenant) {
-                            $record->roles()->wherePivot('company_id', $tenant->id)->detach();
-                        }
-                    }),
+                    ->visible(fn (User $record) => $record->canBeDeletedBy(auth()->user(), Filament::getTenant())),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    DeleteUsersBulkAction::make(),
                 ]),
             ]);
     }

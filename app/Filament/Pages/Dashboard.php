@@ -43,7 +43,7 @@ class Dashboard extends Page implements HasForms
         }
 
         // Caissiers et tontiniers (non-admin) n'ont pas le tableau de bord admin.
-        if ($user->isCashier()) {
+        if ($user->isTillStaff()) {
             return false;
         }
         if ($user->isTontinier() && ! $user->isAdmin()) {
@@ -57,7 +57,7 @@ class Dashboard extends Page implements HasForms
     {
         $user = auth()->user();
 
-        if ($user && $user->isCashier()) {
+        if ($user && $user->isTillStaff()) {
             $tenant = Filament::getTenant();
             if ($tenant) {
                 redirect()->to(route('filament.admin.pages.cash-register-page', ['tenant' => $tenant->slug]));
@@ -79,7 +79,7 @@ class Dashboard extends Page implements HasForms
         $user = auth()->user();
         $companyId = Filament::getTenant()?->id;
 
-        if ($user && !$user->isCashier()) {
+        if ($user && !$user->isTillStaff()) {
             return $form
                 ->schema([
                     Select::make('selectedWarehouse')
