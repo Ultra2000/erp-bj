@@ -187,8 +187,8 @@ class CaisseController extends Controller
 
         $customers = \App\Models\Customer::withoutGlobalScopes()
             ->where('company_id', $companyId)
-            ->where('email', '!=', 'walkin@example.com')
-            ->where('email', '!=', 'walkin@pos.local')
+            // Un client sans e-mail (tous ceux ajoutés à la caisse) doit rester trouvable
+            ->where(fn ($q) => $q->whereNull('email')->orWhereNotIn('email', \App\Models\Customer::WALK_IN_EMAILS))
             ->where('name', '!=', 'Client comptoir')
             ->when($query !== '', fn ($q) => $q->where(fn ($w) => $w
                 ->where('name', 'like', "%{$query}%")

@@ -153,6 +153,22 @@ it('ajoute un client depuis la caisse, une seule fois par téléphone', function
     expect(Customer::withoutGlobalScopes()->where('name', 'Interdit')->exists())->toBeFalse();
 });
 
+it('retrouve à la caisse un client sans e-mail, par son nom ou son téléphone', function (string $query) {
+    $id = ($this->call_)('POST', '/customers', ['name' => 'Koffi Mensah', 'phone' => '0197000000'])->assertOk()->json('customer.id');
+    $other = Company::create(['name' => 'Autre boutique', 'slug' => 'autre-boutique', 'currency' => 'XOF', 'is_active' => true]);
+    Customer::withoutGlobalScopes()->create(['company_id' => $other->id, 'name' => 'Koffi Ailleurs', 'phone' => '0197000009']);
+
+    ($this->call_)('GET', '/customers/search?q=' . urlencode($query))->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $id);
+})->with(['nom' => ['koffi'], 'téléphone' => ['01970000']]);
+
+it('garde les clients avec e-mail et cache le client de passage dans la recherche', function () {
+    foreach (Customer::WALK_IN_EMAILS as $email) {
+        Customer::create(['company_id' => $this->company->id, 'name' => 'Ma passante', 'email' => $email]);
+    }
+
+    ($this->call_)('GET', '/customers/search?q=Ma')->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $this->customer->id);
+});
+
 // ── 3. Coupure de connexion ─────────────────────
 
 it('n’enregistre qu’une fois une vente renvoyée après une coupure', function () {
