@@ -2,8 +2,9 @@
 
 namespace App\Filament\Pages;
 
-use App\Models\TutorialVideo;
+use App\Support\Guide;
 use Filament\Pages\Page;
+use Illuminate\Contracts\Support\Htmlable;
 
 class UserGuide extends Page
 {
@@ -15,35 +16,17 @@ class UserGuide extends Page
 
     protected static string $view = 'filament.pages.user-guide';
 
-    public string $activeSection = 'overview';
-
-    public function setSection(string $section): void
+    /** Le titre est dans le bandeau du guide. */
+    public function getHeading(): string|Htmlable
     {
-        $this->activeSection = $section;
+        return '';
     }
 
-    public function getSections(): array
+    protected function getViewData(): array
     {
         return [
-            'overview' => ['icon' => 'heroicon-o-home', 'label' => 'Vue d\'ensemble'],
-            'sales' => ['icon' => 'heroicon-o-shopping-cart', 'label' => 'Ventes'],
-            'pos' => ['icon' => 'heroicon-o-calculator', 'label' => 'Point de Vente (Caisse)'],
-            'stock' => ['icon' => 'heroicon-o-cube', 'label' => 'Stocks & Achats'],
-            'accounting' => ['icon' => 'heroicon-o-banknotes', 'label' => 'Comptabilité'],
-            'hr' => ['icon' => 'heroicon-o-user-group', 'label' => 'Ressources Humaines'],
-            'invoicing' => ['icon' => 'heroicon-o-document-text', 'label' => 'Facturation & DGI'],
-            'admin' => ['icon' => 'heroicon-o-cog-6-tooth', 'label' => 'Administration'],
+            'guide' => (new Guide(auth()->user()))->toArray(),
+            'firstName' => str(auth()->user()->name)->trim()->before(' ')->toString(),
         ];
-    }
-
-    /**
-     * Récupère les vidéos tutoriels pour la section active
-     */
-    public function getSectionVideos(): \Illuminate\Database\Eloquent\Collection
-    {
-        return TutorialVideo::active()
-            ->forSection($this->activeSection)
-            ->ordered()
-            ->get();
     }
 }

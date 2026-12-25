@@ -1,0 +1,1655 @@
+{
+ "achat": [
+  {
+   "image": "achat-01.webp",
+   "width": 1480,
+   "height": 924,
+   "title": "Ouvrir les achats",
+   "text": "Cliquez sur « Achats » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "achat-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Indiquer le fournisseur et le lieu",
+   "text": "Choisissez le fournisseur (1), l’entrepôt qui reçoit la marchandise (2) et le mode de paiement (3)."
+  },
+  {
+   "image": "achat-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Ajouter les articles reçus",
+   "text": "Choisissez le produit (1), la quantité (2) et le prix d’achat (3). « + Ajouter un article » crée une ligne de plus."
+  },
+  {
+   "image": "achat-04.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Valider la réception",
+   "text": "Passez le statut à « Terminé » quand la marchandise est arrivée : c’est ce qui augmente le stock."
+  },
+  {
+   "image": "achat-05.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Vérifiez le total puis cliquez sur « Créer »."
+  },
+  {
+   "image": "achat-06.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Télécharger le document d’achat",
+   "text": "Sur la ligne, faites défiler vers la droite et cliquez sur « Facture » pour obtenir le PDF."
+  },
+  {
+   "image": "achat-07.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Vérifier le stock",
+   "text": "La quantité reçue s’est ajoutée au stock du produit."
+  }
+ ],
+ "achat_paiement": [
+  {
+   "image": "achat_paiement-01.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Ouvrir l’achat",
+   "text": "Dans « Achats », la colonne « Paiement » indique ce qui reste dû au fournisseur. Cliquez sur « Modifier » sur la ligne."
+  },
+  {
+   "image": "achat_paiement-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Ajouter un paiement",
+   "text": "Cliquez sur « Enregistrer un paiement »."
+  },
+  {
+   "image": "achat_paiement-03.webp",
+   "width": 1057,
+   "height": 682,
+   "title": "Saisir le paiement",
+   "text": "Le reste dû est déjà rempli (1) ; réduisez-le pour un acompte. Choisissez le mode de paiement (2), puis validez (3)."
+  },
+  {
+   "image": "achat_paiement-04.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Vérifier",
+   "text": "L’achat est maintenant marqué comme payé."
+  }
+ ],
+ "caisse_credit": [
+  {
+   "image": "caisse_credit-01.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Préparer le panier et choisir le client",
+   "text": "Ajoutez les articles, puis sélectionnez obligatoirement le client : la dette sera inscrite à son nom."
+  },
+  {
+   "image": "caisse_credit-02.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Choisir acompte ou crédit",
+   "text": "Activez le paiement partiel (1) si le client verse un acompte, ou la vente à crédit (2) s’il ne paie rien aujourd’hui."
+  },
+  {
+   "image": "caisse_credit-03.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Saisir l’acompte",
+   "text": "Saisissez la somme versée aujourd’hui. Le reste dû est calculé."
+  },
+  {
+   "image": "caisse_credit-04.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Valider",
+   "text": "Cliquez sur le bouton de validation. Le reste apparaîtra dans « Créances clients »."
+  },
+  {
+   "image": "caisse_credit-05.webp",
+   "width": 772,
+   "height": 865,
+   "title": "Vérifier le reste dû",
+   "text": "La confirmation rappelle le montant payé et le solde restant."
+  }
+ ],
+ "caisse_encaisser": [
+  {
+   "image": "caisse_encaisser-01.webp",
+   "width": 1174,
+   "height": 865,
+   "title": "Ouvrir l’onglet d’encaissement",
+   "text": "En haut de la caisse, cliquez sur « Encaisser une facture »."
+  },
+  {
+   "image": "caisse_encaisser-02.webp",
+   "width": 1174,
+   "height": 706,
+   "title": "Trouver la facture",
+   "text": "Cherchez par numéro ou par nom de client (1), puis cliquez sur la facture (2)."
+  },
+  {
+   "image": "caisse_encaisser-03.webp",
+   "width": 1174,
+   "height": 864,
+   "title": "Choisir le mode de paiement",
+   "text": "Sélectionnez le mode. Si le client a une épargne, une option supplémentaire permet de payer avec son solde."
+  },
+  {
+   "image": "caisse_encaisser-04.webp",
+   "width": 1174,
+   "height": 864,
+   "title": "Indiquer le montant",
+   "text": "Saisissez la somme reçue (1) ou cliquez sur le raccourci pour solder toute la facture (2)."
+  },
+  {
+   "image": "caisse_encaisser-05.webp",
+   "width": 1174,
+   "height": 864,
+   "title": "Encaisser",
+   "text": "Cliquez pour enregistrer le paiement."
+  },
+  {
+   "image": "caisse_encaisser-06.webp",
+   "width": 772,
+   "height": 719,
+   "title": "Résultat",
+   "text": "Une facture entièrement payée disparaît de la liste des factures à encaisser."
+  }
+ ],
+ "caisse_fermer": [
+  {
+   "image": "caisse_fermer-01.webp",
+   "width": 1174,
+   "height": 865,
+   "title": "Consulter le rapport",
+   "text": "Avant de fermer, ouvrez le rapport de caisse (1). Le bouton « Fermer » (2) termine la session."
+  },
+  {
+   "image": "caisse_fermer-02.webp",
+   "width": 1074,
+   "height": 865,
+   "title": "Télécharger le rapport",
+   "text": "Le rapport détaille les ventes et encaissements. Exportez-le en Excel (1) ou en PDF (2)."
+  },
+  {
+   "image": "caisse_fermer-03.webp",
+   "width": 772,
+   "height": 865,
+   "title": "Compter le tiroir",
+   "text": "Comptez réellement les espèces, fond de caisse compris, puis saisissez le montant trouvé."
+  },
+  {
+   "image": "caisse_fermer-04.webp",
+   "width": 772,
+   "height": 865,
+   "title": "Fermer la caisse",
+   "text": "Cliquez pour confirmer."
+  },
+  {
+   "image": "caisse_fermer-05.webp",
+   "width": 772,
+   "height": 826,
+   "title": "Lire l’écart",
+   "text": "Le logiciel compare le montant attendu et le montant compté. Un écart négatif signifie qu’il manque de l’argent dans le tiroir."
+  }
+ ],
+ "caisse_ouvrir": [
+  {
+   "image": "caisse_ouvrir-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Compter et saisir le fond de caisse",
+   "text": "Dans « Point de Vente », ouvrez la caisse. Comptez les espèces déjà présentes dans le tiroir et saisissez ce montant. Si le tiroir est vide, laissez 0."
+  },
+  {
+   "image": "caisse_ouvrir-02.webp",
+   "width": 902,
+   "height": 642,
+   "title": "Démarrer la session",
+   "text": "Cliquez sur « Démarrer la Session ». Toutes les ventes seront rattachées à cette session jusqu’à la fermeture."
+  },
+  {
+   "image": "caisse_ouvrir-03.webp",
+   "width": 1174,
+   "height": 865,
+   "title": "La caisse est ouverte",
+   "text": "À gauche, les produits (1). À droite, le panier et le paiement (2)."
+  }
+ ],
+ "caisse_vente": [
+  {
+   "image": "caisse_vente-01.webp",
+   "width": 1174,
+   "height": 865,
+   "title": "Chercher le produit",
+   "text": "Tapez quelques lettres du nom, ou scannez le code-barres. Vous pouvez aussi cliquer directement sur un produit de la grille."
+  },
+  {
+   "image": "caisse_vente-02.webp",
+   "width": 1174,
+   "height": 865,
+   "title": "Ajouter au panier",
+   "text": "Cliquez sur la carte du produit (1) : il passe dans le panier, à droite. Pour en ajouter une unité, cliquez de nouveau sur la carte ou sur « + » (2)."
+  },
+  {
+   "image": "caisse_vente-03.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Ajuster les quantités",
+   "text": "Les boutons − (1) et + (2) changent la quantité. La corbeille (3) retire l’article."
+  },
+  {
+   "image": "caisse_vente-04.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Rattacher un client (facultatif)",
+   "text": "Tapez son nom ou son téléphone, puis cliquez sur sa ligne. C’est nécessaire pour une vente à crédit ou un paiement par l’épargne ; sinon, laissez vide."
+  },
+  {
+   "image": "caisse_vente-05.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Choisir le mode de paiement",
+   "text": "Espèces (1), carte (2), Mobile Money (3) ou mixte (4)."
+  },
+  {
+   "image": "caisse_vente-06.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Saisir l’argent reçu",
+   "text": "En espèces, saisissez ce que le client vous donne. La monnaie à rendre s’affiche aussitôt."
+  },
+  {
+   "image": "caisse_vente-07.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Valider",
+   "text": "Contrôlez le total, puis cliquez sur le bouton de validation. Le stock est diminué automatiquement."
+  },
+  {
+   "image": "caisse_vente-08.webp",
+   "width": 772,
+   "height": 865,
+   "title": "Imprimer le ticket",
+   "text": "La vente est enregistrée. Cliquez sur le bouton d’impression (1) pour le ticket, ou fermez (2) pour servir le client suivant."
+  }
+ ],
+ "classements": [
+  {
+   "image": "classements-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Classement des vendeurs",
+   "text": "« Classement vendeurs » compare les ventes de chaque vendeur sur la période."
+  },
+  {
+   "image": "classements-02.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Classement des clients",
+   "text": "« Classement clients » montre vos meilleurs clients. Cliquez sur un client pour voir les articles qu’il achète le plus."
+  }
+ ],
+ "client": [
+  {
+   "image": "client-01.webp",
+   "width": 1480,
+   "height": 923,
+   "title": "Ouvrir les clients",
+   "text": "Cliquez sur « Clients » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "client-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Identifier le client",
+   "text": "Pour une entreprise, renseignez l’IFU (1). Saisissez le nom ou la raison sociale (2) et choisissez le type : particulier ou professionnel (3)."
+  },
+  {
+   "image": "client-03.webp",
+   "width": 1175,
+   "height": 497,
+   "title": "Ajouter les coordonnées",
+   "text": "Le téléphone (1) et l’adresse (2) sont obligatoires. Le téléphone sert aussi à retrouver le client en caisse."
+  },
+  {
+   "image": "client-04.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer »."
+  },
+  {
+   "image": "client-05.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Consulter la fiche sans risque",
+   "text": "« Voir » ouvre la fiche en lecture seule : achats, épargne, coordonnées. Utilisez « Modifier » uniquement pour corriger une information."
+  }
+ ],
+ "commande": [
+  {
+   "image": "commande-01.webp",
+   "width": 1480,
+   "height": 926,
+   "title": "Ouvrir les commandes",
+   "text": "Dans « Ventes », cliquez sur « Commandes » (1), puis sur « Créer » (2)."
+  },
+  {
+   "image": "commande-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Nommer la commande",
+   "text": "Donnez un nom clair (1) et choisissez le client (2)."
+  },
+  {
+   "image": "commande-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Fixer le rythme",
+   "text": "Choisissez la fréquence (1), la date de début (2) et la date de la prochaine commande (3)."
+  },
+  {
+   "image": "commande-04.webp",
+   "width": 1175,
+   "height": 434,
+   "title": "Ajouter les articles",
+   "text": "Choisissez le produit (1) et la quantité (2). « Ajouter un article » crée une ligne de plus."
+  },
+  {
+   "image": "commande-05.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Vérifiez que le statut est « Actif », puis cliquez sur « Créer »."
+  },
+  {
+   "image": "commande-06.webp",
+   "width": 1175,
+   "height": 431,
+   "title": "Générer la vente",
+   "text": "Le jour venu, ouvrez le menu « ⋮ » de la ligne et cliquez sur « Exécuter maintenant » : une vente est créée avec les mêmes articles. « Mettre en pause » suspend la commande."
+  },
+  {
+   "image": "commande-07.webp",
+   "width": 568,
+   "height": 329,
+   "title": "Confirmer",
+   "text": "Cliquez sur « Confirmer ». La vente apparaît ensuite dans « Ventes »."
+  }
+ ],
+ "comparatif": [
+  {
+   "image": "comparatif-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Comparer les boutiques",
+   "text": "Dans « Comptabilité », cliquez sur « Comparatif Boutiques ». La page classe vos boutiques par chiffre d’affaires sur le mois choisi."
+  },
+  {
+   "image": "comparatif-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Suivre l’évolution",
+   "text": "Plus bas, les graphiques montrent l’évolution sur six mois et la répartition du chiffre d’affaires."
+  }
+ ],
+ "connexion": [
+  {
+   "image": "connexion-01.webp",
+   "width": 887,
+   "height": 639,
+   "title": "Saisir ses identifiants",
+   "text": "Ouvrez l’adresse de l’application dans votre navigateur. Saisissez votre adresse e-mail (1) et votre mot de passe (2)."
+  },
+  {
+   "image": "connexion-02.webp",
+   "width": 887,
+   "height": 639,
+   "title": "Se connecter",
+   "text": "Cliquez sur ce bouton. N’activez « Se souvenir de moi » que sur un appareil personnel."
+  },
+  {
+   "image": "connexion-03.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Arriver sur le tableau de bord",
+   "text": "Le menu de gauche donne accès aux modules autorisés par votre rôle. Au centre, les cartes résument l’activité du jour."
+  }
+ ],
+ "correction": [
+  {
+   "image": "correction-01.webp",
+   "width": 1175,
+   "height": 419,
+   "title": "Ouvrir le mouvement",
+   "text": "Réservé à l’administrateur. Dans la fiche du client, section épargne, repérez le mouvement et cliquez sur « Corriger »."
+  },
+  {
+   "image": "correction-02.webp",
+   "width": 1057,
+   "height": 513,
+   "title": "Saisir le bon montant",
+   "text": "Indiquez le montant exact (1) et le motif (2), puis validez (3). Le solde est recalculé et l’ancien mouvement reste visible, marqué « annulé »."
+  },
+  {
+   "image": "correction-03.webp",
+   "width": 1175,
+   "height": 658,
+   "title": "Vérifier",
+   "text": "Le mouvement d’origine, sa contre-écriture et le mouvement correct apparaissent. Pour supprimer l’effet d’un mouvement sans le remplacer, utilisez « Annuler »."
+  }
+ ],
+ "creances": [
+  {
+   "image": "creances-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Voir qui doit de l’argent",
+   "text": "Dans « Ventes », cliquez sur « Créances clients ». La page affiche le total dû et chaque facture non soldée. « Regrouper par client » additionne les dettes d’un même client."
+  },
+  {
+   "image": "creances-02.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Encaisser un règlement",
+   "text": "Sur la ligne, cliquez sur « Encaisser ». La caisse affiche alors les factures de ce client ; elle doit donc être ouverte."
+  },
+  {
+   "image": "creances-03.webp",
+   "width": 1174,
+   "height": 462,
+   "title": "Choisir la facture",
+   "text": "Cliquez sur la facture que le client vient régler."
+  },
+  {
+   "image": "creances-04.webp",
+   "width": 772,
+   "height": 864,
+   "title": "Enregistrer le paiement",
+   "text": "Vérifiez le mode et le montant (1), puis cliquez sur « Encaisser » (2)."
+  }
+ ],
+ "depense": [
+  {
+   "image": "depense-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les dépenses",
+   "text": "Cliquez sur « Dépenses » (1), puis sur « Nouvelle dépense » (2)."
+  },
+  {
+   "image": "depense-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Décrire la dépense",
+   "text": "Choisissez la catégorie (1) et saisissez le montant (2). Vérifiez la date et le mode de paiement."
+  },
+  {
+   "image": "depense-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Indiquer le bénéficiaire",
+   "text": "Choisissez un utilisateur de l’application, ou écrivez librement le nom de la personne payée."
+  },
+  {
+   "image": "depense-04.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Préciser et justifier",
+   "text": "Écrivez l’objet de la dépense dans la note (1) et joignez une photo ou un PDF du reçu (2). C’est facultatif mais conseillé."
+  },
+  {
+   "image": "depense-05.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer »."
+  }
+ ],
+ "depense_cat": [
+  {
+   "image": "depense_cat-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les catégories",
+   "text": "Dans « Dépenses », cliquez sur « Catégories » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "depense_cat-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Nommer la catégorie",
+   "text": "Choisissez un nom simple, saisi dans « Nom » (1), puis cliquez sur « Créer » (2)."
+  }
+ ],
+ "depense_export": [
+  {
+   "image": "depense_export-01.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Filtrer par dates",
+   "text": "Saisissez la période avec « Du » (1) et « Au » (2). Vous pouvez aussi filtrer par catégorie ou par mode."
+  },
+  {
+   "image": "depense_export-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Exporter",
+   "text": "Cliquez sur « Export PDF » : le document reprend les filtres affichés."
+  }
+ ],
+ "depot": [
+  {
+   "image": "depot-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir la vue d’ensemble",
+   "text": "Dans « Tontine », cliquez sur « Vue d’ensemble » (1), puis sur « Dépôt » (2). Un tontinier trouve le même bouton « Dépôt » dans « Épargnants »."
+  },
+  {
+   "image": "depot-02.webp",
+   "width": 1057,
+   "height": 626,
+   "title": "Choisir le client",
+   "text": "Sélectionnez le client (1). Le « + » (2) crée un nouvel épargnant sans quitter cet écran."
+  },
+  {
+   "image": "depot-03.webp",
+   "width": 1057,
+   "height": 626,
+   "title": "Saisir le montant",
+   "text": "Saisissez la somme déposée (1) et le mode (2). Au premier dépôt, les frais uniques de tenue de compte sont à encaisser en plus : ils n’entrent pas dans le solde."
+  },
+  {
+   "image": "depot-04.webp",
+   "width": 1057,
+   "height": 626,
+   "title": "Valider",
+   "text": "Contrôlez le client et le montant, puis cliquez sur « Soumettre »."
+  },
+  {
+   "image": "depot-05.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Remettre le reçu",
+   "text": "La confirmation propose « Imprimer le reçu ». Donnez toujours ce ticket au client."
+  }
+ ],
+ "devis": [
+  {
+   "image": "devis-01.webp",
+   "width": 1480,
+   "height": 925,
+   "title": "Ouvrir les devis",
+   "text": "Cliquez sur « Devis » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "devis-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Choisir le client",
+   "text": "Sélectionnez le client. Vérifiez aussi la date de validité du devis."
+  },
+  {
+   "image": "devis-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Ajouter les articles",
+   "text": "Choisissez le produit (1) et la quantité (2). Un devis ne touche pas au stock."
+  },
+  {
+   "image": "devis-04.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer »."
+  },
+  {
+   "image": "devis-05.webp",
+   "width": 1175,
+   "height": 381,
+   "title": "Télécharger le devis",
+   "text": "Ouvrez le menu « ⋮ » au bout de la ligne, puis cliquez sur « PDF » pour obtenir le document à remettre au client."
+  },
+  {
+   "image": "devis-06.webp",
+   "width": 1175,
+   "height": 431,
+   "title": "Ou partager un lien",
+   "text": "Dans le même menu, « Copier le lien client » donne une adresse web que le client peut ouvrir sur son téléphone, par exemple depuis WhatsApp."
+  },
+  {
+   "image": "devis-07.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Noter que le devis est envoyé",
+   "text": "Une fois le devis remis, cliquez sur « Modifier », passez le statut à « Envoyé », puis enregistrez."
+  }
+ ],
+ "devis_vente": [
+  {
+   "image": "devis_vente-01.webp",
+   "width": 1175,
+   "height": 431,
+   "title": "Le client est d’accord",
+   "text": "Ouvrez le menu « ⋮ » du devis et cliquez sur « Accepter ». S’il refuse, utilisez « Refuser »."
+  },
+  {
+   "image": "devis_vente-02.webp",
+   "width": 1175,
+   "height": 392,
+   "title": "Convertir en vente",
+   "text": "Dans le même menu, cliquez sur « Convertir en vente » : les articles et les prix sont repris, sans ressaisie."
+  },
+  {
+   "image": "devis_vente-03.webp",
+   "width": 568,
+   "height": 373,
+   "title": "Confirmer",
+   "text": "Validez la conversion."
+  },
+  {
+   "image": "devis_vente-04.webp",
+   "width": 1175,
+   "height": 430,
+   "title": "Terminer la vente",
+   "text": "La vente s’ouvre avec les articles du devis. Passez le statut à « Terminée » pour sortir la marchandise du stock."
+  },
+  {
+   "image": "devis_vente-05.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Enregistrer",
+   "text": "Enregistrez la vente."
+  },
+  {
+   "image": "devis_vente-06.webp",
+   "width": 1175,
+   "height": 394,
+   "title": "Retrouver la vente",
+   "text": "La nouvelle vente figure dans la liste. Il reste à l’encaisser et à télécharger la facture."
+  }
+ ],
+ "emcef": [
+  {
+   "image": "emcef-01.webp",
+   "width": 1480,
+   "height": 933,
+   "title": "Ouvrir la configuration",
+   "text": "Dans « Administration », cliquez sur « Configuration e-MCeF »."
+  },
+  {
+   "image": "emcef-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Activer la certification",
+   "text": "Activez e-MCeF (1). Gardez le mode test (2) pour vos premiers essais ; désactivez-le pour émettre de vraies factures certifiées."
+  },
+  {
+   "image": "emcef-03.webp",
+   "width": 1175,
+   "height": 736,
+   "title": "Saisir les identifiants de la DGI",
+   "text": "Renseignez l’IFU (1), le NIM (2) et le token (3) obtenus sur le portail e-MCeF de la DGI. Ne communiquez jamais le token."
+  },
+  {
+   "image": "emcef-04.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer et tester",
+   "text": "Cliquez sur « Enregistrer la configuration » (1), puis sur « Tester la connexion » (2)."
+  }
+ ],
+ "entrepot": [
+  {
+   "image": "entrepot-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les entrepôts",
+   "text": "Un entrepôt est un lieu de stockage : boutique, dépôt… Cliquez sur « Entrepôts » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "entrepot-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Remplir la fiche",
+   "text": "Le code (1) est proposé automatiquement et sert de repère court. Donnez un nom (2) et choisissez le type (3)."
+  },
+  {
+   "image": "entrepot-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Régler les options",
+   "text": "« Point de vente » autorise la caisse dans ce lieu. « Entrepôt par défaut » est proposé automatiquement dans les ventes."
+  },
+  {
+   "image": "entrepot-04.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer »."
+  }
+ ],
+ "entreprise": [
+  {
+   "image": "entreprise-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les paramètres",
+   "text": "En haut du menu, cliquez sur le nom de l’entreprise (1), puis sur « Profil de l’entreprise » (2)."
+  },
+  {
+   "image": "entreprise-02.webp",
+   "width": 1175,
+   "height": 553,
+   "title": "Renseigner l’entreprise",
+   "text": "Le nom (1), le téléphone (2) et l’adresse (3) s’impriment sur les factures."
+  },
+  {
+   "image": "entreprise-03.webp",
+   "width": 1175,
+   "height": 553,
+   "title": "Personnaliser les factures",
+   "text": "Ajoutez votre IFU (1), votre logo (2) et le texte de pied de page (3)."
+  },
+  {
+   "image": "entreprise-04.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Régler la tontine",
+   "text": "Fixez ici les frais uniques de tenue de compte appliqués au premier dépôt."
+  },
+  {
+   "image": "entreprise-05.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur le bouton d’enregistrement en bas de page."
+  }
+ ],
+ "epargnants": [
+  {
+   "image": "epargnants-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Voir tous les épargnants",
+   "text": "« Épargnants » liste les clients, leur zone et leur solde."
+  },
+  {
+   "image": "epargnants-02.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Consulter l’historique",
+   "text": "Cliquez sur « Mouvements » pour voir les derniers dépôts et retraits d’un client."
+  },
+  {
+   "image": "epargnants-03.webp",
+   "width": 813,
+   "height": 579,
+   "title": "Lire les mouvements",
+   "text": "Chaque ligne indique la date, l’opération, le montant et le solde."
+  }
+ ],
+ "etiquettes": [
+  {
+   "image": "etiquettes-01.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Imprimer des étiquettes",
+   "text": "Sur la ligne du produit, cliquez sur « Imprimer étiquettes » pour obtenir des étiquettes avec code-barres."
+  },
+  {
+   "image": "etiquettes-02.webp",
+   "width": 1057,
+   "height": 478,
+   "title": "Choisir le nombre et le format",
+   "text": "Indiquez le nombre d’étiquettes et de colonnes, activez « Afficher le prix » si besoin, puis cliquez sur « Soumettre »."
+  }
+ ],
+ "fournisseur": [
+  {
+   "image": "fournisseur-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les fournisseurs",
+   "text": "Dans « Stocks & Achats », cliquez sur « Fournisseurs » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "fournisseur-02.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Remplir la fiche",
+   "text": "Le nom (1) et le téléphone (3) sont obligatoires. L’e-mail (2) et l’adresse (4) sont facultatifs."
+  },
+  {
+   "image": "fournisseur-03.webp",
+   "width": 1175,
+   "height": 302,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer ». Le fournisseur pourra être choisi dans les achats et sur les fiches produits."
+  }
+ ],
+ "historique": [
+  {
+   "image": "historique-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Consulter l’historique",
+   "text": "Dans « Administration », cliquez sur « Historique des modifications ». Chaque création, modification ou suppression y figure avec sa date et son auteur."
+  },
+  {
+   "image": "historique-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Voir le détail",
+   "text": "Cliquez sur « Voir » pour connaître les valeurs avant et après la modification."
+  }
+ ],
+ "import_produits": [
+  {
+   "image": "import_produits-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Télécharger le modèle",
+   "text": "Dans « Stocks & Achats », cliquez sur « Importer Produits » (1), puis sur « Télécharger le modèle » (2)."
+  },
+  {
+   "image": "import_produits-02.webp",
+   "width": 1175,
+   "height": 582,
+   "title": "Remplir le fichier",
+   "text": "Ouvrez le modèle dans Excel et mettez un produit par ligne. Seules les colonnes « nom » et « prix_vente » sont obligatoires."
+  },
+  {
+   "image": "import_produits-03.webp",
+   "width": 1175,
+   "height": 419,
+   "title": "Envoyer le fichier",
+   "text": "Glissez votre fichier dans la zone (1) et attendez la fin du chargement. Cliquez ensuite sur « Lancer l’import » (2)."
+  },
+  {
+   "image": "import_produits-04.webp",
+   "width": 1175,
+   "height": 419,
+   "title": "Lire le résultat",
+   "text": "La page indique combien de produits ont été créés, mis à jour ou ignorés. Un produit qui porte le même nom ou le même code-barres est mis à jour, sauf son stock."
+  }
+ ],
+ "inventaire": [
+  {
+   "image": "inventaire-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les inventaires",
+   "text": "Un inventaire compare le stock réel et le stock du logiciel. Cliquez sur « Inventaires » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "inventaire-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Préparer l’inventaire",
+   "text": "Donnez un nom (1), choisissez l’entrepôt (2) et le type (3)."
+  },
+  {
+   "image": "inventaire-03.webp",
+   "width": 1175,
+   "height": 326,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer »."
+  },
+  {
+   "image": "inventaire-04.webp",
+   "width": 1175,
+   "height": 353,
+   "title": "Démarrer",
+   "text": "Ouvrez le menu « ⋮ » au bout de la ligne et cliquez sur « Démarrer » : le logiciel prépare la liste des produits à compter."
+  },
+  {
+   "image": "inventaire-05.webp",
+   "width": 1175,
+   "height": 313,
+   "title": "Compter",
+   "text": "Cliquez sur « Compter » pour ouvrir la feuille de comptage."
+  },
+  {
+   "image": "inventaire-06.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Saisir les quantités",
+   "text": "Pour chaque produit, saisissez la quantité réellement comptée (1), puis validez la ligne avec la coche (3). Si la quantité attendue est exacte, le bouton de recopie (2) la reprend sans la retaper."
+  },
+  {
+   "image": "inventaire-07.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Envoyer pour validation",
+   "text": "Quand tout est compté, cliquez sur « Soumettre pour validation »."
+  },
+  {
+   "image": "inventaire-08.webp",
+   "width": 1175,
+   "height": 313,
+   "title": "Valider les écarts",
+   "text": "Le responsable clique sur « Valider » : le stock du logiciel est corrigé selon le comptage."
+  },
+  {
+   "image": "inventaire-09.webp",
+   "width": 568,
+   "height": 351,
+   "title": "Confirmer",
+   "text": "Cette action modifie le stock. Contrôlez les quantités avant de confirmer."
+  }
+ ],
+ "invitation": [
+  {
+   "image": "invitation-01.webp",
+   "width": 1480,
+   "height": 904,
+   "title": "Ouvrir les invitations",
+   "text": "Dans « Administration », cliquez sur « Invitations » (1), puis sur « Inviter un utilisateur » (2)."
+  },
+  {
+   "image": "invitation-02.webp",
+   "width": 1175,
+   "height": 340,
+   "title": "Choisir la personne et son rôle",
+   "text": "Saisissez son adresse e-mail (1), choisissez son rôle (2), puis cliquez sur « Créer » (3)."
+  },
+  {
+   "image": "invitation-03.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Partager le lien",
+   "text": "La personne reçoit un e-mail. Si elle ne le trouve pas, cliquez sur « Copier le lien » et envoyez-le par WhatsApp. Elle choisit elle-même son mot de passe."
+  }
+ ],
+ "livraison": [
+  {
+   "image": "livraison-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les bons de livraison",
+   "text": "Dans « Ventes », cliquez sur « Bons de livraison » (1), puis sur « Créer » (2)."
+  },
+  {
+   "image": "livraison-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Relier la vente",
+   "text": "Choisissez la vente à livrer (1) : le client et son adresse se remplissent seuls. Vérifiez la date de livraison (2)."
+  },
+  {
+   "image": "livraison-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Préciser le transport",
+   "text": "Indiquez qui livre (1) et le nombre de colis (2)."
+  },
+  {
+   "image": "livraison-04.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Lister les articles",
+   "text": "Choisissez le produit (1), la quantité commandée (2) et la quantité réellement livrée (3)."
+  },
+  {
+   "image": "livraison-05.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer ». Le numéro est attribué automatiquement."
+  },
+  {
+   "image": "livraison-06.webp",
+   "width": 1175,
+   "height": 313,
+   "title": "Imprimer le bon",
+   "text": "Ouvrez le menu « ⋮ » de la ligne et cliquez sur « PDF ». Faites signer le bon au client."
+  },
+  {
+   "image": "livraison-07.webp",
+   "width": 1175,
+   "height": 353,
+   "title": "Suivre la livraison",
+   "text": "Dans le même menu, faites avancer le bon à chaque étape : « En préparation », « Marquer prêt », « Expédier », puis « Marquer livré »."
+  },
+  {
+   "image": "livraison-08.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Livraison terminée",
+   "text": "Le bon passe au statut « Livré »."
+  }
+ ],
+ "payer_epargne": [
+  {
+   "image": "payer_epargne-01.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Choisir le client en caisse",
+   "text": "Ajoutez les articles au panier, puis recherchez le client (1). Son solde d’épargne s’affiche à côté de son nom (2)."
+  },
+  {
+   "image": "payer_epargne-02.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Utiliser l’épargne",
+   "text": "Saisissez la somme à prélever sur l’épargne (1), ou cliquez sur le bouton pour utiliser le maximum possible (2). S’il manque de l’argent, le client complète avec un autre moyen de paiement."
+  },
+  {
+   "image": "payer_epargne-03.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Valider",
+   "text": "Cliquez sur « Valider le paiement ». Le solde d’épargne est débité automatiquement."
+  },
+  {
+   "image": "payer_epargne-04.webp",
+   "width": 772,
+   "height": 865,
+   "title": "Vente enregistrée",
+   "text": "Imprimez le ticket pour le client."
+  }
+ ],
+ "produit": [
+  {
+   "image": "produit-01.webp",
+   "width": 1480,
+   "height": 926,
+   "title": "Ouvrir la liste des produits",
+   "text": "Dans le menu « Stocks & Achats », cliquez sur « Produits » (1), puis sur « Nouveau produit » (2)."
+  },
+  {
+   "image": "produit-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Nommer le produit",
+   "text": "Saisissez le nom (1). Scannez ou saisissez le code-barres imprimé sur l’emballage s’il y en a un (2). Le code interne du produit est créé automatiquement."
+  },
+  {
+   "image": "produit-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Indiquer les prix",
+   "text": "Saisissez le prix d’achat (1) et le prix de vente (2) : la marge se calcule toute seule. Vérifiez aussi « TVA Vente », c’est le taux que la caisse applique. Si vos prix sont taxes comprises, activez d’abord « Les prix saisis sont TTC »."
+  },
+  {
+   "image": "produit-04.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Indiquer le stock de départ",
+   "text": "Saisissez la quantité déjà en magasin (1), l’unité de mesure (2) et le seuil d’alerte (3) : vous serez prévenu quand le stock descend à ce niveau."
+  },
+  {
+   "image": "produit-05.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer ». « Créer & Ajouter un autre » enregistre puis rouvre un formulaire vide pour le produit suivant."
+  },
+  {
+   "image": "produit-06.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Vérifier le résultat",
+   "text": "Le produit apparaît dans la liste avec son code, ses prix, sa marge et son stock. Il est immédiatement vendable en caisse."
+  }
+ ],
+ "produit_modif": [
+  {
+   "image": "produit_modif-01.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Retrouver le produit",
+   "text": "Tapez une partie du nom ou du code dans la barre de recherche."
+  },
+  {
+   "image": "produit_modif-02.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Ouvrir la fiche",
+   "text": "Au bout de la ligne, cliquez sur « Modifier »."
+  },
+  {
+   "image": "produit_modif-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Changer le prix",
+   "text": "Corrigez la valeur voulue, par exemple le prix de vente. Les anciennes factures ne changent pas."
+  },
+  {
+   "image": "produit_modif-04.webp",
+   "width": 1175,
+   "height": 429,
+   "title": "Enregistrer la modification",
+   "text": "Cliquez sur le bouton d’enregistrement en bas de la fiche."
+  }
+ ],
+ "rapports": [
+  {
+   "image": "rapports-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir le centre de rapports",
+   "text": "Dans « Comptabilité », cliquez sur « Centre de Rapports ». Chaque carte correspond à un document."
+  },
+  {
+   "image": "rapports-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Télécharger le stock",
+   "text": "Choisissez un entrepôt si besoin (1), puis téléchargez l’état du stock en PDF (2) ou en CSV pour Excel (3)."
+  },
+  {
+   "image": "rapports-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Télécharger la synthèse d’activité",
+   "text": "Fixez les dates de début (1) et de fin (2), puis téléchargez la synthèse (3) : ventes, achats, dépenses et TVA sur une seule page de résultats."
+  },
+  {
+   "image": "rapports-04.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Voir le bénéfice et les ventes",
+   "text": "« Rentabilité des Ventes » (1) calcule le bénéfice par période et par produit. « Journal des Ventes » (2) liste toutes les factures émises."
+  },
+  {
+   "image": "rapports-05.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Voir les achats et la TVA",
+   "text": "« Journal des Achats » (1) liste les commandes aux fournisseurs. « Rapport TVA » (2) prépare votre déclaration."
+  }
+ ],
+ "rapports_tontine": [
+  {
+   "image": "rapports_tontine-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Choisir la période",
+   "text": "Dans « Tontine », ouvrez « Rapports ». Fixez les dates de début (1) et de fin (2)."
+  },
+  {
+   "image": "rapports_tontine-02.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Télécharger le rapport",
+   "text": "« Synthèse PDF » (1) donne les totaux par tontinier et par zone. « Mouvements PDF » (2) liste chaque opération."
+  },
+  {
+   "image": "rapports_tontine-03.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Comparer les zones",
+   "text": "« Collecte par zone » montre ce que chaque zone et chaque tontinier a collecté."
+  }
+ ],
+ "releve": [
+  {
+   "image": "releve-01.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Demander le relevé",
+   "text": "Dans « Épargnants », cliquez sur « Relevé PDF » sur la ligne du client."
+  },
+  {
+   "image": "releve-02.webp",
+   "width": 1057,
+   "height": 426,
+   "title": "Choisir la période",
+   "text": "Indiquez les dates de début (1) et de fin (2), puis générez le PDF (3)."
+  }
+ ],
+ "retrait": [
+  {
+   "image": "retrait-01.webp",
+   "width": 1057,
+   "height": 643,
+   "title": "Ouvrir le retrait",
+   "text": "Dans « Vue d’ensemble », cliquez sur « Retrait », puis choisissez le client (1). Son solde disponible s’affiche (2)."
+  },
+  {
+   "image": "retrait-02.webp",
+   "width": 1057,
+   "height": 643,
+   "title": "Saisir la somme",
+   "text": "Le montant ne peut pas dépasser le solde (1). Validez (2) seulement après avoir vérifié l’identité du client."
+  },
+  {
+   "image": "retrait-03.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Imprimer le reçu",
+   "text": "Imprimez le reçu et remettez l’argent."
+  }
+ ],
+ "retrait_marchandise": [
+  {
+   "image": "retrait_marchandise-01.webp",
+   "width": 429,
+   "height": 517,
+   "title": "Laisser la marchandise en magasin",
+   "text": "À la caisse, avant de valider, basculez ce bouton sur « À retirer ». Le client paie maintenant et reviendra chercher ses articles."
+  },
+  {
+   "image": "retrait_marchandise-02.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Repérer les ventes à retirer",
+   "text": "Dans « Ventes », la colonne « Retrait » indique « À retirer ». Le tableau de bord en donne aussi le nombre."
+  },
+  {
+   "image": "retrait_marchandise-03.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Remettre la marchandise",
+   "text": "Le client revient avec son ticket. Vérifiez la vente, puis cliquez sur « Marquer comme retiré »."
+  },
+  {
+   "image": "retrait_marchandise-04.webp",
+   "width": 568,
+   "height": 351,
+   "title": "Confirmer le retrait",
+   "text": "Confirmez une fois les articles remis en main propre."
+  }
+ ],
+ "roles": [
+  {
+   "image": "roles-01.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Choisir le rôle",
+   "text": "Dans « Administration », cliquez sur « Rôles ». Sur la ligne du rôle à régler, cliquez sur « Modifier »."
+  },
+  {
+   "image": "roles-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Cocher les droits",
+   "text": "Cochez ce que ce rôle peut faire et décochez le reste. Le changement s’applique à tous les utilisateurs de ce rôle."
+  },
+  {
+   "image": "roles-03.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Enregistrez pour appliquer les nouveaux droits."
+  }
+ ],
+ "sessions": [
+  {
+   "image": "sessions-01.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Retrouver les anciennes sessions",
+   "text": "Dans « Point de Vente », cliquez sur « Historique sessions ». Chaque ouverture et fermeture y figure : caissier, ventes et écart."
+  }
+ ],
+ "stock_ajuster": [
+  {
+   "image": "stock_ajuster-01.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Lancer l’ajustement",
+   "text": "Dans la liste des produits, faites défiler la ligne vers la droite et cliquez sur « Ajuster le stock ». À utiliser pour une casse, une perte ou une erreur de quantité."
+  },
+  {
+   "image": "stock_ajuster-02.webp",
+   "width": 1057,
+   "height": 674,
+   "title": "Indiquer la correction",
+   "text": "Choisissez l’entrepôt : la quantité actuelle s’affiche. Saisissez la quantité réelle, précisez le motif, puis cliquez sur « Enregistrer l’ajustement »."
+  }
+ ],
+ "stock_consolide": [
+  {
+   "image": "stock_consolide-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Voir le stock de tous les lieux",
+   "text": "« Stock consolidé » affiche les quantités de chaque produit, entrepôt par entrepôt."
+  }
+ ],
+ "tontinier": [
+  {
+   "image": "tontinier-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Un menu réduit",
+   "text": "Quand un tontinier se connecte, il ne voit que la tontine et les clients de ses zones. Il n’a pas accès au stock, à la comptabilité ni à l’administration."
+  },
+  {
+   "image": "tontinier-02.webp",
+   "width": 1480,
+   "height": 661,
+   "title": "Ses épargnants",
+   "text": "Il retrouve ses clients et peut enregistrer un dépôt directement depuis la ligne ou avec le bouton « Dépôt »."
+  }
+ ],
+ "transfert": [
+  {
+   "image": "transfert-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les transferts",
+   "text": "Un transfert déplace la marchandise d’un entrepôt à un autre. Cliquez sur « Transferts » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "transfert-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Choisir le départ et l’arrivée",
+   "text": "Sélectionnez l’entrepôt source (1) puis la destination (2)."
+  },
+  {
+   "image": "transfert-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Ajouter les produits",
+   "text": "Choisissez le produit (1) et la quantité à déplacer (2)."
+  },
+  {
+   "image": "transfert-04.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer ». Le stock ne bouge pas encore."
+  },
+  {
+   "image": "transfert-05.webp",
+   "width": 1175,
+   "height": 353,
+   "title": "Approuver",
+   "text": "Le responsable contrôle la demande, ouvre le menu « ⋮ » au bout de la ligne et clique sur « Approuver ». Son rôle doit avoir le droit d’approuver les transferts."
+  },
+  {
+   "image": "transfert-06.webp",
+   "width": 1175,
+   "height": 313,
+   "title": "Expédier",
+   "text": "Quand la marchandise part, ouvrez le même menu et cliquez sur « Expédier » : elle sort du stock de départ."
+  },
+  {
+   "image": "transfert-07.webp",
+   "width": 1175,
+   "height": 302,
+   "title": "Réceptionner",
+   "text": "À l’arrivée, cliquez sur « Réceptionner »."
+  },
+  {
+   "image": "transfert-08.webp",
+   "width": 1175,
+   "height": 302,
+   "title": "Compter ce qui est arrivé",
+   "text": "Si tout est là, cliquez sur « Tout réceptionner » (1). Sinon, corrigez la quantité reçue puis cliquez sur « Valider la réception » (2)."
+  },
+  {
+   "image": "transfert-09.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Transfert terminé",
+   "text": "Le statut a changé et le stock est entré dans l’entrepôt d’arrivée."
+  }
+ ],
+ "tva": [
+  {
+   "image": "tva-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les rapports",
+   "text": "Dans « Comptabilité », cliquez sur « Rapports & TVA »."
+  },
+  {
+   "image": "tva-02.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Choisir la période",
+   "text": "Sélectionnez la période (1). « Exporter PDF » (2) télécharge le document."
+  },
+  {
+   "image": "tva-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Lire la TVA",
+   "text": "« TVA à reverser » est la différence entre la TVA collectée sur les ventes et la TVA déductible sur les achats."
+  }
+ ],
+ "utilisateur": [
+  {
+   "image": "utilisateur-01.webp",
+   "width": 1480,
+   "height": 904,
+   "title": "Ouvrir les utilisateurs",
+   "text": "Dans « Administration », cliquez sur « Utilisateurs & Rôles » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "utilisateur-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Créer l’identité",
+   "text": "Saisissez le nom (1), l’adresse e-mail (2) qui servira à se connecter, et un mot de passe provisoire (3)."
+  },
+  {
+   "image": "utilisateur-03.webp",
+   "width": 1175,
+   "height": 539,
+   "title": "Attribuer un rôle",
+   "text": "Le rôle détermine ce que la personne voit. Un caissier n’a accès qu’à la caisse, un tontinier qu’à la tontine de ses zones."
+  },
+  {
+   "image": "utilisateur-04.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Choisir sa boutique et enregistrer",
+   "text": "Pour toute personne qui n’est pas administrateur, indiquez aussi sa boutique dans « Entrepôts assignés » : sinon elle n’en verra aucune. Cliquez ensuite sur « Créer » et transmettez-lui ses identifiants."
+  }
+ ],
+ "vente": [
+  {
+   "image": "vente-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les ventes",
+   "text": "Dans le menu « Ventes », cliquez sur « Ventes » (1), puis sur « Nouvelle vente » (2)."
+  },
+  {
+   "image": "vente-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Choisir le client",
+   "text": "Sélectionnez le client (1). S’il n’existe pas encore, le bouton « + » (2) permet de le créer sans quitter la vente."
+  },
+  {
+   "image": "vente-03.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Vérifier l’entrepôt et le mode de paiement",
+   "text": "L’entrepôt (1) est le lieu d’où sort la marchandise. Indiquez si elle est emportée ou à retirer plus tard (2), puis choisissez le mode de paiement (3)."
+  },
+  {
+   "image": "vente-04.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Ajouter le premier article",
+   "text": "Choisissez le produit (1) : le prix et le stock disponible s’affichent. Saisissez la quantité (2)."
+  },
+  {
+   "image": "vente-05.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Ajouter d’autres articles",
+   "text": "Cliquez sur « Ajouter à articles » pour chaque produit supplémentaire. Une ligne ajoutée par erreur se retire avec la corbeille."
+  },
+  {
+   "image": "vente-06.webp",
+   "width": 1175,
+   "height": 430,
+   "title": "Mettre le statut à « Terminée »",
+   "text": "« Terminée » valide la vente et sort les articles du stock. Laissez « En attente » si la vente n’est pas encore confirmée."
+  },
+  {
+   "image": "vente-07.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Contrôler le total",
+   "text": "Ajoutez une remise si nécessaire (1) et vérifiez le total à payer (2)."
+  },
+  {
+   "image": "vente-08.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer la vente",
+   "text": "Cliquez sur « Créer ». La facture est numérotée automatiquement."
+  },
+  {
+   "image": "vente-09.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Retrouver la facture",
+   "text": "La vente apparaît en tête de liste avec son numéro, son total et son état de paiement."
+  }
+ ],
+ "vente_avoir": [
+  {
+   "image": "vente_avoir-01.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Annuler une facture par un avoir",
+   "text": "Une vente terminée ne se supprime pas. Sur sa ligne, cliquez sur « Générer un avoir »."
+  },
+  {
+   "image": "vente_avoir-02.webp",
+   "width": 568,
+   "height": 525,
+   "title": "Choisir la caisse qui rend l’argent",
+   "text": "Si le client a payé en espèces, choisissez la caisse qui le rembourse (1). Lisez le message, puis confirmez (2)."
+  },
+  {
+   "image": "vente_avoir-03.webp",
+   "width": 1175,
+   "height": 394,
+   "title": "Vérifier",
+   "text": "L’avoir apparaît dans la liste, lié à la facture. Les articles sont revenus en stock et le montant est déduit de vos ventes du jour."
+  }
+ ],
+ "vente_facture": [
+  {
+   "image": "vente_facture-01.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Télécharger la facture",
+   "text": "Sur la ligne de la vente, faites défiler vers la droite et cliquez sur « Facture » : le PDF se télécharge aussitôt."
+  },
+  {
+   "image": "vente_facture-pdf.webp",
+   "width": 1075,
+   "height": 1111,
+   "title": "Ouvrir le fichier",
+   "text": "Le fichier se trouve dans le dossier « Téléchargements » de votre appareil. Vous pouvez l’imprimer ou l’envoyer au client."
+  },
+  {
+   "image": "vente_facture-03.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Seulement la regarder",
+   "text": "« Prévisualiser » ouvre la facture dans un nouvel onglet, sans la télécharger."
+  },
+  {
+   "image": "vente_facture-04.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "L’envoyer par e-mail",
+   "text": "Cliquez sur « Envoyer email » pour l’adresser directement au client."
+  },
+  {
+   "image": "vente_facture-05.webp",
+   "width": 568,
+   "height": 581,
+   "title": "Vérifier le destinataire",
+   "text": "Saisissez l’adresse e-mail du client (1), ajoutez un message si besoin (2), puis cliquez sur « Envoyer ». La fenêtre se ferme, sans autre message."
+  }
+ ],
+ "vente_paiement": [
+  {
+   "image": "vente_paiement-01.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Ouvrir le paiement",
+   "text": "Sur la ligne de la facture, cliquez sur « Paiement ». Le bouton n’apparaît que s’il reste une somme à payer."
+  },
+  {
+   "image": "vente_paiement-02.webp",
+   "width": 1057,
+   "height": 751,
+   "title": "Vérifier le montant",
+   "text": "Choisissez le mode de paiement (1). Le reste à payer est déjà rempli (2) : réduisez-le pour un acompte. Pour un Mobile Money ou un virement, notez la référence (3)."
+  },
+  {
+   "image": "vente_paiement-03.webp",
+   "width": 1057,
+   "height": 751,
+   "title": "Confirmer",
+   "text": "Cliquez sur « Soumettre »."
+  },
+  {
+   "image": "vente_paiement-04.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "La facture est payée",
+   "text": "L’état de paiement est mis à jour sur la ligne."
+  }
+ ],
+ "zone": [
+  {
+   "image": "zone-01.webp",
+   "width": 1480,
+   "height": 936,
+   "title": "Ouvrir les zones",
+   "text": "Dans « Tontine », cliquez sur « Zones » (1), puis sur le bouton de création (2)."
+  },
+  {
+   "image": "zone-02.webp",
+   "width": 1175,
+   "height": 736,
+   "title": "Définir la zone",
+   "text": "Donnez un nom (1), puis choisissez le ou les tontiniers qui y collectent (2). Ils ne verront que les clients de leurs zones."
+  },
+  {
+   "image": "zone-03.webp",
+   "width": 1175,
+   "height": 424,
+   "title": "Enregistrer",
+   "text": "Cliquez sur « Créer »."
+  }
+ ],
+ "zone_clients": [
+  {
+   "image": "zone_clients-01.webp",
+   "width": 1175,
+   "height": 333,
+   "title": "Cocher les clients",
+   "text": "Dans « Clients », cochez les personnes à rattacher à la zone."
+  },
+  {
+   "image": "zone_clients-02.webp",
+   "width": 1175,
+   "height": 435,
+   "title": "Choisir l’action groupée",
+   "text": "Ouvrez le menu des actions et cliquez sur « Affecter une zone »."
+  },
+  {
+   "image": "zone_clients-03.webp",
+   "width": 1057,
+   "height": 356,
+   "title": "Sélectionner la zone",
+   "text": "Choisissez la zone (1), puis cliquez sur « Soumettre » (2)."
+  }
+ ]
+}

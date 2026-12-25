@@ -1,865 +1,469 @@
 <x-filament-panels::page>
-    <div x-data="{ activeSection: @entangle('activeSection') }" class="guide-container">
+    {{-- Contenu : resources/guide. Tout est déjà dans la page : aucune attente en passant d'une étape à l'autre. --}}
+    <div wire:ignore x-data="userGuide(@js($guide), @js('guide-lu-' . auth()->id()))" x-cloak
+         @hashchange.window="readHash()" @keydown.window="onKey($event)" class="gd">
 
-        {{-- Navigation latérale + contenu --}}
-        <div class="flex flex-col lg:flex-row gap-6">
-
-            {{-- Sidebar navigation --}}
-            <div class="lg:w-64 shrink-0">
-                <nav class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-3 sticky top-4">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 px-3 mb-3">Sections du guide</h3>
-                    @foreach($this->getSections() as $key => $section)
-                        <button
-                            wire:click="setSection('{{ $key }}')"
-                            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150
-                                {{ $activeSection === $key
-                                    ? 'bg-primary-50 text-primary-700 dark:bg-primary-500/10 dark:text-primary-400'
-                                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-200' }}"
-                        >
-                            <x-dynamic-component :component="$section['icon']" class="h-5 w-5 shrink-0" />
-                            <span>{{ $section['label'] }}</span>
-                        </button>
-                    @endforeach
-                </nav>
+        {{-- Bandeau et recherche --}}
+        <header class="gd-hero" x-show="view !== 'topic'">
+            <p class="gd-hello">Bonjour {{ $firstName }}</p>
+            <h1>Que voulez-vous faire ?</h1>
+            <label class="gd-search">
+                <x-heroicon-o-magnifying-glass />
+                <input type="search" x-model="query" x-ref="search" placeholder="Exemple : faire un avoir" aria-label="Chercher dans le guide" autocomplete="off">
+            </label>
+            <div class="gd-chips" x-show="view === 'home' && !searching">
+                <span>Souvent demandé</span>
+                <template x-for="id in guide.popular" :key="id">
+                    <a :href="'#' + id" x-text="guide.topics[id].title"></a>
+                </template>
             </div>
+        </header>
 
-            {{-- Contenu principal --}}
-            <div class="flex-1 min-w-0">
+        <span x-ref="help" hidden><x-heroicon-o-lifebuoy /></span>
 
-                {{-- ============================================================ --}}
-                {{-- VUE D'ENSEMBLE --}}
-                {{-- ============================================================ --}}
-                @if($activeSection === 'overview')
-                <div class="space-y-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <div class="flex items-center gap-4 mb-6">
-                            <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-50 dark:bg-primary-500/10">
-                                <x-heroicon-o-academic-cap class="h-7 w-7 text-primary-600 dark:text-primary-400" />
-                            </div>
-                            <div>
-                                <h2 class="text-xl font-bold text-gray-900 dark:text-white">Bienvenue sur FRECORP ERP</h2>
-                                <p class="text-sm text-gray-500 dark:text-gray-400">Guide complet d'utilisation de votre logiciel de gestion</p>
-                            </div>
-                        </div>
-
-                        <div class="prose dark:prose-invert max-w-none text-sm">
-                            <p>FRECORP ERP est une solution complète de gestion d'entreprise adaptée aux normes béninoises (DGI, e-MCeF, AIB).
-                            Ce guide vous accompagne dans l'utilisation de chaque module.</p>
-                        </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
-                            @foreach([
-                                ['sales', 'heroicon-o-shopping-cart', 'Ventes', 'Factures, clients, devis, bons de livraison', 'primary'],
-                                ['pos', 'heroicon-o-calculator', 'Point de Vente', 'Caisse, sessions, encaissements', 'success'],
-                                ['stock', 'heroicon-o-cube', 'Stocks & Achats', 'Produits, fournisseurs, inventaires', 'warning'],
-                                ['accounting', 'heroicon-o-banknotes', 'Comptabilité', 'Écritures, journaux, bilans', 'danger'],
-                                ['hr', 'heroicon-o-user-group', 'RH', 'Employés, pointages, congés', 'info'],
-                                ['invoicing', 'heroicon-o-document-text', 'Facturation & DGI', 'e-MCeF, TVA, AIB, export', 'gray'],
-                                ['admin', 'heroicon-o-cog-6-tooth', 'Administration', 'Utilisateurs, rôles, paramètres', 'gray'],
-                            ] as [$sectionKey, $icon, $title, $desc, $color])
-                                <button
-                                    wire:click="setSection('{{ $sectionKey }}')"
-                                    class="flex flex-col items-start gap-3 rounded-xl border border-gray-200 dark:border-white/10 p-4 text-left transition hover:shadow-md hover:border-primary-300 dark:hover:border-primary-500/30"
-                                >
-                                    <x-dynamic-component :component="$icon" class="h-8 w-8 text-{{ $color }}-500" />
-                                    <div>
-                                        <p class="font-semibold text-gray-900 dark:text-white">{{ $title }}</p>
-                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ $desc }}</p>
-                                    </div>
-                                </button>
-                            @endforeach
-                        </div>
-                    </div>
-
-                    {{-- Concepts clés --}}
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">
-                            <x-heroicon-o-light-bulb class="inline h-5 w-5 text-yellow-500 mr-1" />
-                            Concepts clés
-                        </h3>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                            <div class="rounded-lg bg-blue-50 dark:bg-blue-500/10 p-4">
-                                <p class="font-semibold text-blue-800 dark:text-blue-300 mb-1">Multi-entreprise</p>
-                                <p class="text-blue-700 dark:text-blue-400">Chaque entreprise a son propre espace isolé (clients, produits, comptabilité). Passez d'une entreprise à l'autre depuis le menu supérieur.</p>
-                            </div>
-                            <div class="rounded-lg bg-green-50 dark:bg-green-500/10 p-4">
-                                <p class="font-semibold text-green-800 dark:text-green-300 mb-1">Multi-entrepôt</p>
-                                <p class="text-green-700 dark:text-green-400">Gérez le stock sur plusieurs entrepôts. Chaque vente est liée à un entrepôt source. Les transferts entre entrepôts sont traçables.</p>
-                            </div>
-                            <div class="rounded-lg bg-purple-50 dark:bg-purple-500/10 p-4">
-                                <p class="font-semibold text-purple-800 dark:text-purple-300 mb-1">Rôles & Permissions</p>
-                                <p class="text-purple-700 dark:text-purple-400">Les administrateurs voient tout. Les caissiers n'ont accès qu'au point de vente et aux entrepôts assignés.</p>
-                            </div>
-                            <div class="rounded-lg bg-orange-50 dark:bg-orange-500/10 p-4">
-                                <p class="font-semibold text-orange-800 dark:text-orange-300 mb-1">Certification DGI</p>
-                                <p class="text-orange-700 dark:text-orange-400">Les factures sont automatiquement certifiées via e-MCeF (NIM, QR code, compteurs). Conforme à la réglementation béninoise.</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                @endif
-
-                {{-- ============================================================ --}}
-                {{-- SECTION VENTES --}}
-                {{-- ============================================================ --}}
-                @if($activeSection === 'sales')
-                <div class="space-y-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-                            <x-heroicon-o-shopping-cart class="h-6 w-6 text-primary-500" />
-                            Module Ventes
-                        </h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Gestion complète de vos ventes, clients, devis et bons de livraison.</p>
-
-                        {{-- Créer une vente --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📝 Créer une vente</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Pour créer une nouvelle facture de vente :</p>
-                                <ol class="list-decimal list-inside space-y-2 ml-2">
-                                    <li><strong>Aller dans Ventes → Ventes</strong> puis cliquer sur <span class="px-2 py-0.5 rounded bg-primary-100 dark:bg-primary-500/20 text-primary-700 dark:text-primary-300 text-xs font-medium">Nouveau</span></li>
-                                    <li><strong>Sélectionner le client</strong> — recherche par nom, création rapide possible</li>
-                                    <li><strong>Choisir l'entrepôt source</strong> — détermine les produits disponibles</li>
-                                    <li><strong>Ajouter les articles</strong> — sélectionnez le produit, la quantité, le prix unitaire HT se remplit automatiquement</li>
-                                    <li><strong>Vérifier les totaux</strong> — HT, TVA, TTC sont calculés en temps réel</li>
-                                    <li><strong>Choisir le mode de paiement</strong> et le statut (en attente / terminée)</li>
-                                    <li><strong>Enregistrer</strong> — la facture reçoit un numéro automatique et est certifiée e-MCeF si activé</li>
-                                </ol>
-                            </div>
-                        </div>
-
-                        {{-- Type de vente --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🏠✈️ Vente locale vs. Export</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Lors de la création d'une vente, un <strong>bouton radio</strong> permet de choisir le type :</p>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-                                        <p class="font-semibold mb-1">🏠 Vente locale</p>
-                                        <ul class="list-disc list-inside text-xs space-y-1 text-gray-600 dark:text-gray-400">
-                                            <li>TVA appliquée selon le groupe fiscal du produit (A=18%, B=0%)</li>
-                                            <li>TPS (Groupe E) conservée si applicable</li>
-                                            <li>Type e-MCeF : <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 rounded">FV</code> (Facture de Vente)</li>
-                                        </ul>
-                                    </div>
-                                    <div class="rounded-lg border border-primary-200 dark:border-primary-500/30 bg-primary-50/50 dark:bg-primary-500/5 p-4">
-                                        <p class="font-semibold mb-1">✈️ Vente à l'exportation</p>
-                                        <ul class="list-disc list-inside text-xs space-y-1 text-gray-600 dark:text-gray-400">
-                                            <li>Tous les articles passent en <strong>Groupe C</strong>, TVA 0%</li>
-                                            <li>La TPS (Groupe E) est supprimée automatiquement</li>
-                                            <li>Type e-MCeF : <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1 rounded">EV</code> (Export Vente)</li>
-                                            <li>Mention légale : « Exonération de TVA — Art. 262 CGI »</li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Avoir (credit note) --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🔄 Créer un avoir (note de crédit)</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Un avoir annule partiellement ou totalement une facture :</p>
-                                <ol class="list-decimal list-inside space-y-2 ml-2">
-                                    <li>Ouvrir la facture d'origine depuis la liste des ventes</li>
-                                    <li>Cliquer sur <strong>« Créer un avoir »</strong> dans les actions</li>
-                                    <li>L'avoir fait automatiquement référence à la facture d'origine (exigence DGI)</li>
-                                    <li>Le stock est restitué et les montants sont en négatif</li>
-                                </ol>
-                                <div class="rounded-lg bg-yellow-50 dark:bg-yellow-500/10 p-3 text-xs text-yellow-800 dark:text-yellow-300">
-                                    <strong>⚠️ Important :</strong> Un avoir sur une facture certifiée e-MCeF sera aussi certifié (type FA ou EA).
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Clients --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">👥 Gestion des clients</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Les clients sont accessibles via <strong>Ventes → Clients</strong>. Informations clés :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li><strong>IFU</strong> — Identifiant Fiscal Unique (obligatoire pour l'AIB). L'IFU est vérifié automatiquement auprès de la DGI.</li>
-                                    <li><strong>Adresse, téléphone, email</strong> — apparaissent sur les factures</li>
-                                    <li><strong>AIB</strong> — déterminé automatiquement : 1% si le client a un IFU, 5% sinon</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Devis --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📋 Devis</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Créez des devis via <strong>Ventes → Devis</strong>. Un devis peut être :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Envoyé au client par email avec un lien de consultation</li>
-                                    <li>Accepté ou refusé en ligne par le client</li>
-                                    <li>Converti en facture de vente d'un clic</li>
-                                    <li>Téléchargé en PDF</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Bons de livraison --}}
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🚚 Bons de livraison</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Gérez les livraisons via <strong>Ventes → Bons de Livraison</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Liés à une vente existante</li>
-                                    <li>Suivi du statut : en préparation, expédié, livré</li>
-                                    <li>Imprimables en PDF avec signature</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                @endif
-
-                {{-- ============================================================ --}}
-                {{-- SECTION POINT DE VENTE --}}
-                {{-- ============================================================ --}}
-                @if($activeSection === 'pos')
-                <div class="space-y-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-                            <x-heroicon-o-calculator class="h-6 w-6 text-green-500" />
-                            Point de Vente (Caisse)
-                        </h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Interface de caisse rapide pour les ventes au comptoir.</p>
-
-                        {{-- Ouvrir une session --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🔓 Ouvrir une session de caisse</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Avant de commencer les ventes au POS :</p>
-                                <ol class="list-decimal list-inside space-y-2 ml-2">
-                                    <li>Aller dans <strong>Point de Vente → Caisse</strong></li>
-                                    <li>Cliquer sur <strong>« Ouvrir une session »</strong></li>
-                                    <li>Indiquer le <strong>fond de caisse initial</strong> (montant en espèces dans le tiroir)</li>
-                                    <li>La session est maintenant active — vous pouvez encaisser</li>
-                                </ol>
-                                <div class="rounded-lg bg-blue-50 dark:bg-blue-500/10 p-3 text-xs text-blue-800 dark:text-blue-300">
-                                    <strong>💡 Astuce :</strong> Les caissiers sont automatiquement redirigés vers le POS à la connexion.
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Encaisser une vente --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">💰 Encaisser une vente</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <ol class="list-decimal list-inside space-y-2 ml-2">
-                                    <li><strong>Scanner le code-barres</strong> ou rechercher le produit par nom</li>
-                                    <li>Ajuster la <strong>quantité</strong> si nécessaire</li>
-                                    <li>Le total se calcule en temps réel (HT + TVA)</li>
-                                    <li>Sélectionner le <strong>mode de paiement</strong> (espèces, carte, Mobile Money…)</li>
-                                    <li>Cliquer sur <strong>« Valider »</strong> — la facture est générée et certifiée</li>
-                                </ol>
-                            </div>
-                        </div>
-
-                        {{-- Fermer une session --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🔒 Fermer la session</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>À la fin de la journée :</p>
-                                <ol class="list-decimal list-inside space-y-2 ml-2">
-                                    <li>Cliquer sur <strong>« Fermer la session »</strong></li>
-                                    <li>Compter le tiroir et entrer le <strong>montant réel en caisse</strong></li>
-                                    <li>Le système compare avec le montant théorique et affiche l'écart</li>
-                                    <li>Un récapitulatif de la session est généré (nombre de ventes, total, ventilation par mode de paiement)</li>
-                                </ol>
-                            </div>
-                        </div>
-
-                        {{-- Historique --}}
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📊 Historique des sessions</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Consultez l'historique via <strong>Point de Vente → Historique Sessions</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Voir chaque session (date, caissier, montants, écart)</li>
-                                    <li>Détail des ventes par session</li>
-                                    <li>Filtrage par date et par caissier</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                @endif
-
-                {{-- ============================================================ --}}
-                {{-- SECTION STOCKS & ACHATS --}}
-                {{-- ============================================================ --}}
-                @if($activeSection === 'stock')
-                <div class="space-y-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-                            <x-heroicon-o-cube class="h-6 w-6 text-yellow-500" />
-                            Stocks & Achats
-                        </h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Gestion des produits, fournisseurs, entrepôts et approvisionnements.</p>
-
-                        {{-- Produits --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📦 Produits</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Créez et gérez vos produits via <strong>Stocks → Produits</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li><strong>Nom, code interne, code-barres</strong> — le code interne est auto-généré</li>
-                                    <li><strong>Prix d'achat HT / Prix de vente HT</strong> — les marges sont calculées automatiquement</li>
-                                    <li><strong>Prix de gros</strong> — s'active automatiquement à partir d'une quantité minimale</li>
-                                    <li><strong>Groupe fiscal</strong> — A (TVA 18%), B (exonéré), C (export), E (TPS)</li>
-                                    <li><strong>Taxe spécifique</strong> (Groupe E) — montant fixe par unité (ex: taxe sur boissons)</li>
-                                    <li><strong>Fournisseur par défaut</strong> pour les achats</li>
-                                </ul>
-                                <div class="rounded-lg bg-yellow-50 dark:bg-yellow-500/10 p-3 text-xs text-yellow-800 dark:text-yellow-300">
-                                    <strong>⚠️ Important :</strong> Le groupe fiscal détermine le taux de TVA appliqué en vente et le type de facture e-MCeF.
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Import produits --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📥 Import de produits</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Importez en masse vos produits via <strong>Stocks → Importer Produits</strong> :</p>
-                                <ol class="list-decimal list-inside space-y-2 ml-2">
-                                    <li>Télécharger le modèle Excel/CSV</li>
-                                    <li>Remplir les colonnes (nom, prix achat, prix vente, code-barres…)</li>
-                                    <li>Importer le fichier — les produits sont créés en masse</li>
-                                </ol>
-                            </div>
-                        </div>
-
-                        {{-- Entrepôts --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🏭 Entrepôts</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Configurez vos entrepôts via <strong>Stocks → Entrepôts</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Chaque entrepôt a son propre stock isolé</li>
-                                    <li>Un entrepôt <strong>par défaut</strong> est utilisé pour les nouvelles ventes</li>
-                                    <li>Les caissiers peuvent être <strong>restreints</strong> à un ou plusieurs entrepôts</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Transferts --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🔄 Transferts de stock</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Déplacez du stock entre entrepôts via <strong>Stocks → Transferts</strong> :</p>
-                                <ol class="list-decimal list-inside space-y-2 ml-2">
-                                    <li>Sélectionner l'entrepôt <strong>source</strong> et l'entrepôt <strong>destination</strong></li>
-                                    <li>Ajouter les produits et quantités à transférer</li>
-                                    <li>Valider — le stock se décrémente de la source et s'incrémente dans la destination</li>
-                                </ol>
-                            </div>
-                        </div>
-
-                        {{-- Inventaires --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📋 Inventaires</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Faites des inventaires physiques via <strong>Stocks → Inventaires</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Sélectionner l'entrepôt à inventorier</li>
-                                    <li>Compter physiquement et saisir les quantités réelles</li>
-                                    <li>Le système calcule les écarts (excédents et manquants)</li>
-                                    <li>Valider pour ajuster le stock automatiquement</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Achats --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🛒 Achats / Approvisionnements</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Enregistrez vos achats via <strong>Stocks → Achats</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Sélectionner le fournisseur et l'entrepôt de réception</li>
-                                    <li>Ajouter les produits achetés avec quantités et prix d'achat</li>
-                                    <li>La validation incrémente le stock de l'entrepôt de réception</li>
-                                    <li>Facture d'achat imprimable en PDF</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Fournisseurs --}}
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🏢 Fournisseurs</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Gérez votre répertoire de fournisseurs via <strong>Stocks → Fournisseurs</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Nom, contact, adresse, email, téléphone</li>
-                                    <li>Historique des achats avec chaque fournisseur</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                @endif
-
-                {{-- ============================================================ --}}
-                {{-- SECTION COMPTABILITÉ --}}
-                {{-- ============================================================ --}}
-                @if($activeSection === 'accounting')
-                <div class="space-y-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-                            <x-heroicon-o-banknotes class="h-6 w-6 text-red-500" />
-                            Comptabilité
-                        </h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Écritures comptables, rapports financiers et conformité fiscale.</p>
-
-                        {{-- Écritures --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📒 Écritures comptables</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Les écritures sont accessibles via <strong>Comptabilité → Écritures</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Les ventes et achats génèrent automatiquement des écritures comptables</li>
-                                    <li>Vous pouvez aussi créer des écritures manuelles (OD, salaires…)</li>
-                                    <li>Chaque écriture est affectée à une <strong>catégorie comptable</strong> (compte du plan)</li>
-                                    <li>Débit / Crédit avec libellé et pièces justificatives</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Catégories --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📂 Catégories & Plan comptable</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Configurez via <strong>Comptabilité → Catégories</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Numéro de compte, libellé, type (produit, charge, actif, passif)</li>
-                                    <li>Organisation hiérarchique du plan comptable</li>
-                                    <li>Règles d'imputation automatique pour les ventes/achats</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Rapports --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📊 Rapports financiers</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Plusieurs rapports disponibles via <strong>Comptabilité → Centre de rapports</strong> :</p>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
-                                        <p class="font-semibold text-xs mb-1">📖 Balance Générale</p>
-                                        <p class="text-xs text-gray-500">Soldes de tous les comptes sur une période</p>
-                                    </div>
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
-                                        <p class="font-semibold text-xs mb-1">📋 Journal Audit</p>
-                                        <p class="text-xs text-gray-500">Toutes les écritures chronologiquement</p>
-                                    </div>
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
-                                        <p class="font-semibold text-xs mb-1">📈 Rapport Ventes</p>
-                                        <p class="text-xs text-gray-500">CA, marges, top produits par période</p>
-                                    </div>
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
-                                        <p class="font-semibold text-xs mb-1">🏪 Comparaison Entrepôts</p>
-                                        <p class="text-xs text-gray-500">Performance comparée entre sites</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Paiements & Banques --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🏦 Paiements & Comptes bancaires</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li><strong>Paiements</strong> — suivi des règlements clients avec reçus PDF</li>
-                                    <li><strong>Comptes bancaires</strong> — rapprochement des opérations</li>
-                                    <li><strong>Transactions bancaires</strong> — import et pointage</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Export comptable --}}
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📤 Export comptable</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Exportez vos données via <strong>Comptabilité → Export</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Export FEC (Fichier des Écritures Comptables)</li>
-                                    <li>Export Excel par période</li>
-                                    <li>Compatible avec les logiciels comptables tiers</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                @endif
-
-                {{-- ============================================================ --}}
-                {{-- SECTION RH --}}
-                {{-- ============================================================ --}}
-                @if($activeSection === 'hr')
-                <div class="space-y-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-                            <x-heroicon-o-user-group class="h-6 w-6 text-indigo-500" />
-                            Ressources Humaines
-                        </h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Gestion du personnel, pointage, congés et planification.</p>
-
-                        {{-- Employés --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">👤 Gestion des employés</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Via <strong>RH → Employés</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Fiche complète : nom, poste, contrat, salaire, coordonnées</li>
-                                    <li>Photo et documents rattachés</li>
-                                    <li>Historique des pointages et congés</li>
-                                    <li>Lien avec un compte utilisateur de l'application</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Pointage --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">⏰ Pointage / Présences</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Le pointage fonctionne de 3 manières :</p>
-                                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-center">
-                                        <p class="text-2xl mb-1">📱</p>
-                                        <p class="font-semibold text-xs">QR Code</p>
-                                        <p class="text-xs text-gray-500 mt-1">L'employé scanne un QR affiché dans l'établissement</p>
-                                    </div>
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-center">
-                                        <p class="text-2xl mb-1">📍</p>
-                                        <p class="font-semibold text-xs">Géolocalisation</p>
-                                        <p class="text-xs text-gray-500 mt-1">Position GPS enregistrée au pointage</p>
-                                    </div>
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-center">
-                                        <p class="text-2xl mb-1">✋</p>
-                                        <p class="font-semibold text-xs">Manuel</p>
-                                        <p class="text-xs text-gray-500 mt-1">L'admin saisit manuellement les heures</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Congés --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🏖️ Demandes de congé</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Via <strong>RH → Congés</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>L'employé soumet une demande (dates, type, motif)</li>
-                                    <li>Le responsable approuve ou refuse</li>
-                                    <li>Compteur de jours restants par type de congé</li>
-                                    <li>Calendrier visuel des absences</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Planning --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📅 Planning & Horaires</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Via <strong>RH → Planning</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Créer des plannings hebdomadaires par employé</li>
-                                    <li>Vue calendrier interactive (glisser-déposer)</li>
-                                    <li>Horaires par défaut par poste</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Commissions --}}
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">💵 Commissions</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Via <strong>RH → Commissions</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Définir des règles de commission (% sur CA, fixe par vente…)</li>
-                                    <li>Calcul automatique selon les ventes réalisées par l'employé</li>
-                                    <li>Suivi et validation des commissions</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                @endif
-
-                {{-- ============================================================ --}}
-                {{-- SECTION FACTURATION & DGI --}}
-                {{-- ============================================================ --}}
-                @if($activeSection === 'invoicing')
-                <div class="space-y-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-                            <x-heroicon-o-document-text class="h-6 w-6 text-gray-500" />
-                            Facturation & Conformité DGI
-                        </h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Tout savoir sur la fiscalité béninoise intégrée à FRECORP.</p>
-
-                        {{-- Groupes de taxe --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🏷️ Groupes de taxe DGI</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Chaque produit est classé dans un groupe de taxe e-MCeF :</p>
-                                <div class="overflow-x-auto">
-                                    <table class="w-full text-xs border-collapse">
-                                        <thead>
-                                            <tr class="bg-gray-50 dark:bg-gray-800">
-                                                <th class="border border-gray-200 dark:border-gray-700 px-3 py-2 text-left">Groupe</th>
-                                                <th class="border border-gray-200 dark:border-gray-700 px-3 py-2 text-left">Description</th>
-                                                <th class="border border-gray-200 dark:border-gray-700 px-3 py-2 text-center">TVA</th>
-                                                <th class="border border-gray-200 dark:border-gray-700 px-3 py-2 text-left">Usage</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2 font-bold text-blue-600">A</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2">TVA standard</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2 text-center">18%</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2">La plupart des biens et services</td>
-                                            </tr>
-                                            <tr>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2 font-bold text-green-600">B</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2">Exonéré</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2 text-center">0%</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2">Produits exonérés de TVA</td>
-                                            </tr>
-                                            <tr>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2 font-bold text-purple-600">C</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2">Exportation</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2 text-center">0%</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2">Ventes à l'exportation (type EV)</td>
-                                            </tr>
-                                            <tr>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2 font-bold text-orange-600">E</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2">TPS (Taxe sur Prestations de Services)</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2 text-center">0%</td>
-                                                <td class="border border-gray-200 dark:border-gray-700 px-3 py-2">Taxe synthétique payée par l'entreprise (non facturée au client)</td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <div class="rounded-lg bg-orange-50 dark:bg-orange-500/10 p-3 text-xs text-orange-800 dark:text-orange-300 mt-2">
-                                    <strong>💡 TPS (Groupe E) :</strong> La TPS est une taxe synthétique payée globalement par l'entreprise. Elle n'est <u>pas</u> facturée au client. Sur la facture, elle apparaît à 0% — le TTC est égal au HT. Lors d'une vente à l'exportation, l'article TPS passe automatiquement en Groupe C.
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- e-MCeF --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🔐 Certification e-MCeF</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>La Machine Électronique Certifiée de Facturation (e-MCeF) est obligatoire au Bénin :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Chaque facture est envoyée à la DGI et reçoit un <strong>code MECeF</strong></li>
-                                    <li>Un <strong>QR code</strong> de vérification est ajouté sur la facture</li>
-                                    <li>Le <strong>NIM</strong> (Numéro d'Identification Machine) est affiché</li>
-                                    <li>Des <strong>compteurs</strong> séquentiels garantissent l'intégrité</li>
-                                </ul>
-                                <p class="mt-2"><strong>Types de facture e-MCeF :</strong></p>
-                                <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-                                    <div class="rounded bg-gray-100 dark:bg-gray-800 p-2 text-center">
-                                        <p class="font-bold text-sm">FV</p><p class="text-xs text-gray-500">Facture de Vente</p>
-                                    </div>
-                                    <div class="rounded bg-gray-100 dark:bg-gray-800 p-2 text-center">
-                                        <p class="font-bold text-sm">FA</p><p class="text-xs text-gray-500">Facture d'Avoir</p>
-                                    </div>
-                                    <div class="rounded bg-gray-100 dark:bg-gray-800 p-2 text-center">
-                                        <p class="font-bold text-sm">EV</p><p class="text-xs text-gray-500">Export Vente</p>
-                                    </div>
-                                    <div class="rounded bg-gray-100 dark:bg-gray-800 p-2 text-center">
-                                        <p class="font-bold text-sm">EA</p><p class="text-xs text-gray-500">Export Avoir</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- AIB --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">💰 AIB (Acompte sur Impôt Bénéfices)</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>L'AIB est un prélèvement fiscal obligatoire au Bénin :</p>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-                                        <p class="font-semibold mb-1">Taux A — 1%</p>
-                                        <p class="text-xs text-gray-500">Client avec IFU (Identifiant Fiscal Unique)</p>
-                                        <p class="text-xs text-gray-500">Calculé sur le montant HT</p>
-                                    </div>
-                                    <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-                                        <p class="font-semibold mb-1">Taux B — 5%</p>
-                                        <p class="text-xs text-gray-500">Client sans IFU</p>
-                                        <p class="text-xs text-gray-500">Calculé sur le montant HT</p>
-                                    </div>
-                                </div>
-                                <p class="mt-2 text-xs text-gray-500">L'AIB est affiché séparément sur la facture. Le <strong>Net à Payer = TTC + AIB</strong>.</p>
-                            </div>
-                        </div>
-
-                        {{-- IFU --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🔍 Vérification IFU</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>L'IFU (Identifiant Fiscal Unique) est vérifié automatiquement :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>À la création d'un client, entrez l'IFU</li>
-                                    <li>Le système interroge la base DGI pour vérifier sa validité</li>
-                                    <li>Le nom officiel et la raison sociale sont récupérés</li>
-                                    <li>L'AIB est automatiquement ajusté en conséquence</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Rapport e-MCeF --}}
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📊 Rapport e-MCeF</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Via <strong>Comptabilité → Rapport e-MCeF</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Synthèse des factures certifiées par période</li>
-                                    <li>Statuts de certification (succès, erreurs, en attente)</li>
-                                    <li>Ventilation par type (FV, FA, EV, EA)</li>
-                                    <li>Possibilité de relancer la certification des factures en erreur</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                @endif
-
-                {{-- ============================================================ --}}
-                {{-- SECTION ADMINISTRATION --}}
-                {{-- ============================================================ --}}
-                @if($activeSection === 'admin')
-                <div class="space-y-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-                            <x-heroicon-o-cog-6-tooth class="h-6 w-6 text-gray-500" />
-                            Administration
-                        </h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Configuration de l'application, utilisateurs et sécurité.</p>
-
-                        {{-- Utilisateurs --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">👥 Utilisateurs & Rôles</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Via <strong>Administration → Utilisateurs</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Créer des comptes utilisateur avec email et mot de passe</li>
-                                    <li>Attribuer un <strong>rôle</strong> (admin, caissier, comptable…)</li>
-                                    <li>Restreindre l'accès à un ou plusieurs <strong>entrepôts</strong></li>
-                                    <li>Activer/désactiver des comptes</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Invitations --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">✉️ Invitations d'équipe</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Via <strong>Administration → Invitations</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Envoyez une invitation par email</li>
-                                    <li>Le destinataire reçoit un lien unique pour créer son compte</li>
-                                    <li>Son rôle et ses permissions sont pré-configurés</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Journal d'activité --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">📋 Journal d'activité</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Via <strong>Administration → Journal d'activité</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Historique complet de toutes les actions (créations, modifications, suppressions)</li>
-                                    <li>Qui a fait quoi, quand</li>
-                                    <li>Valeurs avant/après pour chaque modification</li>
-                                    <li>Filtrable par utilisateur, modèle et date</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Paramètres entreprise --}}
-                        <div class="mb-8">
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🏢 Paramètres de l'entreprise</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <p>Configurez votre entreprise depuis le <strong>menu supérieur → profil entreprise</strong> :</p>
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li><strong>Logo</strong> — affiché sur toutes les factures</li>
-                                    <li><strong>Adresse, téléphone, email</strong></li>
-                                    <li><strong>N° Fiscal / SIRET</strong></li>
-                                    <li><strong>Devise</strong> (XOF par défaut)</li>
-                                    <li><strong>e-MCeF</strong> — token, NIM, mode sandbox/production</li>
-                                    <li><strong>AIB</strong> — mode auto/manuel/désactivé</li>
-                                    <li><strong>Texte de pied de facture</strong> personnalisable</li>
-                                </ul>
-                            </div>
-                        </div>
-
-                        {{-- Sécurité --}}
-                        <div>
-                            <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-3 border-b border-gray-200 dark:border-gray-700 pb-2">🔒 Sécurité</h3>
-                            <div class="text-sm text-gray-700 dark:text-gray-300 space-y-3">
-                                <ul class="list-disc list-inside space-y-1 ml-2">
-                                    <li>Les factures terminées sont <strong>verrouillées</strong> (non modifiables)</li>
-                                    <li>Hash de sécurité NF525 sur chaque facture (chaîne d'intégrité)</li>
-                                    <li>Journal d'audit complet et non effaçable</li>
-                                    <li>Sessions de caisse tracées et auditables</li>
-                                </ul>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                @endif
-
-                {{-- ============================================================ --}}
-                {{-- VIDÉOS TUTORIELS (affiché sous chaque section si videos dispo) --}}
-                {{-- ============================================================ --}}
-                @php
-                    $sectionVideos = $this->getSectionVideos();
-                @endphp
-                @if($sectionVideos->count() > 0)
-                <div class="mt-6">
-                    <div class="fi-section rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 p-6">
-                        <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                            <x-heroicon-o-play-circle class="h-5 w-5 text-red-500" />
-                            Vidéos tutoriels
-                        </h3>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            @foreach($sectionVideos as $video)
-                            <div class="rounded-xl border border-gray-200 dark:border-white/10 overflow-hidden hover:shadow-md transition-shadow">
-                                <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;">
-                                    <iframe
-                                        src="{{ $video->embed_url }}"
-                                        style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;"
-                                        allowfullscreen
-                                        loading="lazy"
-                                    ></iframe>
-                                </div>
-                                <div class="p-4">
-                                    <h4 class="font-semibold text-gray-900 dark:text-white text-sm">{{ $video->title }}</h4>
-                                    @if($video->description)
-                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ $video->description }}</p>
-                                    @endif
-                                    @if($video->formatted_duration)
-                                        <span class="inline-flex items-center gap-1 mt-2 text-xs text-gray-400 dark:text-gray-500">
-                                            <x-heroicon-m-clock class="h-3 w-3" />
-                                            {{ $video->formatted_duration }}
-                                        </span>
-                                    @endif
-                                </div>
-                            </div>
-                            @endforeach
-                        </div>
-                    </div>
-                </div>
-                @endif
-
+        {{-- Résultats de recherche --}}
+        <section x-show="view !== 'topic' && searching" aria-live="polite">
+            <h2 x-text="results.length ? (results.length > 1 ? results.length + ' réponses' : '1 réponse') : 'Rien trouvé pour « ' + query.trim() + ' »'"></h2>
+            <p class="gd-muted" x-show="!results.length">Essayez un mot plus simple : vente, stock, client, caisse, dépense…</p>
+            <div class="gd-list">
+                <template x-for="r in results" :key="r.key">
+                    <a :href="r.href" class="gd-row" :style="'--c:' + r.color" @click="r.problem !== undefined && openAnswer($event, r.problem)">
+                        <span class="gd-ico" x-html="r.icon"></span>
+                        <span class="gd-row-text">
+                            <strong x-text="r.title"></strong>
+                            <small x-text="r.text"></small>
+                        </span>
+                        <x-heroicon-m-chevron-right class="gd-go" />
+                    </a>
+                </template>
             </div>
+        </section>
+
+        {{-- Accueil --}}
+        <div x-show="view === 'home' && !searching" class="gd-stack">
+            <section x-show="path">
+                <div class="gd-head">
+                    <div>
+                        <h2>Par où commencer</h2>
+                        <p class="gd-muted" x-text="pathDone === path?.topics.length ? 'Parcours terminé, bravo !' : pathDone + ' sur ' + path?.topics.length + ' déjà vus'"></p>
+                    </div>
+                    <div class="gd-tabs" x-show="guide.paths.length > 1" role="group" aria-label="Choisir un métier">
+                        <template x-for="p in guide.paths" :key="p.id">
+                            <button type="button" @click="pathId = p.id" :aria-pressed="pathId === p.id" x-text="p.label"></button>
+                        </template>
+                    </div>
+                </div>
+                <div class="gd-bar"><i :style="'width:' + (path ? pathDone / path.topics.length * 100 : 0) + '%'"></i></div>
+                <ol class="gd-path">
+                    <template x-for="(id, i) in path?.topics ?? []" :key="id">
+                        <li>
+                            <a :href="'#' + id" :class="{ done: isDone(id) }">
+                                <b x-show="!isDone(id)" x-text="i + 1"></b>
+                                <b x-show="isDone(id)"><x-heroicon-m-check /><span class="sr-only">Déjà vu</span></b>
+                                <span x-text="guide.topics[id].title"></span>
+                            </a>
+                        </li>
+                    </template>
+                </ol>
+            </section>
+
+            <section>
+                <h2>Tous les sujets</h2>
+                <div class="gd-cards">
+                    <template x-for="s in Object.values(guide.sections)" :key="s.id">
+                        <a :href="'#rubrique-' + s.id" class="gd-card" :style="'--c:' + s.color">
+                            <span class="gd-ico" x-html="s.icon"></span>
+                            <strong x-text="s.title"></strong>
+                            <small x-text="s.subtitle"></small>
+                            <em x-text="count(s.topics.length, 'tutoriel') + (s.videos.length ? ' et ' + count(s.videos.length, 'vidéo') : '')"></em>
+                        </a>
+                    </template>
+                </div>
+            </section>
+
+            <section id="gd-problems">
+                <h2>Un souci ?</h2>
+                <div class="gd-faq">
+                    <template x-for="(p, i) in guide.problems" :key="i">
+                        <div :class="{ open: openProblem === i }">
+                            <button type="button" @click="openProblem = openProblem === i ? null : i" :aria-expanded="openProblem === i">
+                                <span x-text="p.q"></span><x-heroicon-m-chevron-down />
+                            </button>
+                            <div x-show="openProblem === i" class="gd-answer">
+                                <p x-text="p.a"></p>
+                                <div class="gd-links" x-show="p.topics.length">
+                                    <template x-for="id in p.topics" :key="id"><a :href="'#' + id" x-text="guide.topics[id].title"></a></template>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </section>
+
+            <section>
+                <h2>Les mots à connaître</h2>
+                <dl class="gd-words">
+                    <template x-for="[word, text] in Object.entries(guide.words)" :key="word">
+                        <div><dt x-text="word"></dt><dd x-text="text"></dd></div>
+                    </template>
+                </dl>
+            </section>
         </div>
+
+        {{-- Une rubrique --}}
+        <section x-show="view === 'section' && !searching" :style="'--c:' + (section?.color ?? '#4f46e5')">
+            <a href="#" class="gd-back" @click.prevent="go('')"><x-heroicon-m-arrow-left /> Tous les sujets</a>
+            <h2 x-text="section?.title"></h2>
+            <p class="gd-muted" x-text="section?.subtitle"></p>
+            <div class="gd-videos" x-show="section?.videos.length">
+                <template x-for="v in section?.videos ?? []" :key="v.id">
+                    <figure>
+                        <button type="button" x-show="playing !== v.id" @click="playing = v.id" :aria-label="'Lire la vidéo : ' + v.title">
+                            <img :src="v.image" alt="" loading="lazy"><i><x-heroicon-s-play /></i><span x-show="v.duration" x-text="v.duration"></span>
+                        </button>
+                        <template x-if="playing === v.id">
+                            <iframe :src="v.embed + '?autoplay=1'" :title="v.title" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+                        </template>
+                        <figcaption><strong x-text="v.title"></strong><small x-show="v.description" x-text="v.description"></small></figcaption>
+                    </figure>
+                </template>
+            </div>
+            <div class="gd-list">
+                <template x-for="id in section?.topics ?? []" :key="id">
+                    <a :href="'#' + id" class="gd-row">
+                        <span class="gd-row-text">
+                            <strong x-text="guide.topics[id].title"></strong>
+                            <small x-text="guide.topics[id].intro"></small>
+                        </span>
+                        <span class="gd-seen" x-show="isDone(id)"><x-heroicon-m-check /> Vu</span>
+                        <span class="gd-count" x-show="!isDone(id)" x-text="count(guide.topics[id].steps.length, 'étape')"></span>
+                        <x-heroicon-m-chevron-right class="gd-go" />
+                    </a>
+                </template>
+            </div>
+        </section>
+
+        {{-- Un tutoriel, étape par étape --}}
+        <template x-if="view === 'topic' && topic">
+            <article :style="'--c:' + guide.sections[topic.section].color">
+                <a :href="'#rubrique-' + topic.section" class="gd-back"><x-heroicon-m-arrow-left /> <span x-text="guide.sections[topic.section].title"></span></a>
+                <div class="gd-head">
+                    <div>
+                        <h1 class="gd-title" x-text="topic.title"></h1>
+                        <p class="gd-muted" x-text="topic.intro"></p>
+                    </div>
+                    <a x-show="topic.url" :href="topic.url" target="_blank" rel="noopener" class="gd-btn gd-btn-soft">Le faire maintenant <x-heroicon-m-arrow-top-right-on-square /></a>
+                </div>
+                <p class="gd-tip" x-show="topic.tip"><x-heroicon-o-light-bulb /> <span x-text="topic.tip"></span></p>
+
+                <div class="gd-player">
+                    <ol class="gd-steps">
+                        <template x-for="(s, i) in topic.steps" :key="topic.id + i">
+                            <li>
+                                <button type="button" @click="show(i)" :aria-current="step === i && !finished ? 'step' : false" :class="{ past: i < step || finished }">
+                                    <b x-text="i + 1"></b><span x-text="s.title"></span>
+                                </button>
+                            </li>
+                        </template>
+                    </ol>
+
+                    <div class="gd-stage" x-ref="stage">
+                        <div x-show="!finished">
+                            <p class="gd-of" x-text="'Étape ' + (step + 1) + ' sur ' + topic.steps.length"></p>
+                            <div class="gd-bar gd-bar-mobile"><i :style="'width:' + ((step + 1) / topic.steps.length * 100) + '%'"></i></div>
+                            <h2 x-text="current.title"></h2>
+                            <p class="gd-text" x-html="format(current.text)"></p>
+                            <button type="button" class="gd-shot" @click="zoom = true" aria-label="Agrandir l’image">
+                                <img :src="current.image" :width="current.width" :height="current.height" :alt="current.title">
+                                <span><x-heroicon-m-magnifying-glass-plus /> Agrandir</span>
+                            </button>
+                        </div>
+                        <div x-show="finished" class="gd-end">
+                            <b><x-heroicon-m-check /></b>
+                            <h2>Vous savez le faire !</h2>
+                            <p class="gd-muted" x-show="topic.url">Le mieux pour retenir : essayez tout de suite.</p>
+                            <a x-show="topic.url" :href="topic.url" target="_blank" rel="noopener" class="gd-btn">Le faire maintenant <x-heroicon-m-arrow-top-right-on-square /></a>
+                            <div class="gd-links" x-show="next.length">
+                                <span>Et ensuite</span>
+                                <template x-for="id in next" :key="id"><a :href="'#' + id" x-text="guide.topics[id].title"></a></template>
+                            </div>
+                        </div>
+                        <div class="gd-nav">
+                            <button type="button" class="gd-btn gd-btn-plain" @click="previous()" :disabled="step === 0 && !finished"><x-heroicon-m-arrow-left /> Précédent</button>
+                            <button type="button" class="gd-btn" x-show="!finished" @click="forward()"><span x-text="step === topic.steps.length - 1 ? 'Terminer' : 'Suivant'"></span> <x-heroicon-m-arrow-right /></button>
+                            <button type="button" class="gd-btn gd-btn-plain" x-show="finished" @click="show(0)">Revoir depuis le début</button>
+                        </div>
+                    </div>
+                </div>
+
+                <template x-teleport="body">
+                    <div class="gd-zoom" x-show="zoom" x-trap.noscroll="zoom" @click="zoom = false" role="dialog" aria-modal="true" :aria-label="current?.title">
+                        <button type="button" aria-label="Fermer l’image"><x-heroicon-m-x-mark /></button>
+                        <img :src="current?.image" :alt="current?.title">
+                    </div>
+                </template>
+            </article>
+        </template>
     </div>
+
+    <script>
+        window.userGuide = (guide, storageKey) => ({
+            guide, query: '', view: 'home', topicId: null, sectionId: null, step: 0, finished: false,
+            zoom: false, playing: null, openProblem: null, pathId: guide.paths[0]?.id ?? null, done: [],
+
+            init() {
+                try { this.done = JSON.parse(localStorage.getItem(storageKey)) || []; } catch { this.done = []; }
+                this.readHash();
+            },
+
+            // Adresse : #rubrique-caisse, #caisse_vente ou #caisse_vente/3 (partageable, et « retour » fonctionne)
+            readHash() {
+                const [id, step] = decodeURIComponent(location.hash.slice(1)).split('/');
+                const section = id.startsWith('rubrique-') ? id.slice(9) : null;
+                const changed = id !== this.lastHash;
+                this.lastHash = id;
+                this.zoom = false;
+                this.playing = null;
+                if (this.guide.topics[id]) {
+                    this.view = 'topic';
+                    this.topicId = id;
+                    this.query = '';
+                    this.finished = step === 'fin';
+                    this.step = this.finished ? this.topic.steps.length - 1 : Math.min(Math.max(parseInt(step) || 1, 1), this.topic.steps.length) - 1;
+                    const following = this.topic.steps[this.step + 1];
+                    if (following) new Image().src = following.image;
+                } else if (this.guide.sections[section]) {
+                    this.view = 'section';
+                    this.sectionId = section;
+                    this.query = '';
+                } else {
+                    this.view = 'home';
+                }
+                if (changed) window.scrollTo({ top: 0 });
+            },
+            go(hash) { location.hash = hash; },
+            openAnswer(event, problem) {
+                event.preventDefault();
+                this.query = '';
+                this.view = 'home';
+                this.lastHash = '';
+                this.go('');
+                this.openProblem = problem;
+                // L'accueil ne réapparaît qu'à l'image suivante
+                setTimeout(() => document.querySelector('.gd-faq > .open')?.scrollIntoView({ block: 'center' }), 100);
+            },
+
+            get topic() { return this.guide.topics[this.topicId]; },
+            get section() { return this.guide.sections[this.sectionId]; },
+            get current() { return this.topic?.steps[this.step]; },
+            get path() { return this.guide.paths.find(p => p.id === this.pathId); },
+            get pathDone() { return (this.path?.topics ?? []).filter(id => this.isDone(id)).length; },
+            get next() {
+                const path = this.path?.topics ?? [], list = this.guide.sections[this.topic.section].topics;
+                const after = ids => ids.includes(this.topicId) ? ids.slice(ids.indexOf(this.topicId) + 1) : [];
+                return [...new Set([...after(path).slice(0, 1), ...after(list)])].slice(0, 3);
+            },
+
+            show(i) { this.go(this.topicId + '/' + (i + 1)); this.reveal(); },
+            forward() {
+                if (this.step < this.topic.steps.length - 1) return this.show(this.step + 1);
+                if (!this.isDone(this.topicId)) this.done.push(this.topicId);
+                try { localStorage.setItem(storageKey, JSON.stringify(this.done)); } catch {}
+                this.go(this.topicId + '/fin');
+                this.reveal();
+            },
+            previous() { this.finished ? this.show(this.step) : this.step > 0 && this.show(this.step - 1); },
+            // Sur téléphone, garde le haut de l'étape à l'écran
+            reveal() {
+                this.$nextTick(() => {
+                    const top = this.$refs.stage?.getBoundingClientRect().top;
+                    if (top < 0) window.scrollBy({ top: top - 80 });
+                });
+            },
+            onKey(e) {
+                if (this.view !== 'topic' || e.ctrlKey || e.altKey || e.metaKey || e.target.closest('input, textarea, select')) return;
+                if (e.key === 'Escape') this.zoom = false;
+                if (e.key === 'ArrowRight' && !this.finished) this.forward();
+                if (e.key === 'ArrowLeft') this.previous();
+            },
+            isDone(id) { return this.done.includes(id); },
+            count(n, word) { return n + ' ' + word + (n > 1 ? 's' : ''); },
+
+            // Les (1), (2) du texte reprennent les pastilles rouges de l'image
+            format(text) {
+                const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                return safe.replace(/\((\d)\)/g, '<b class="gd-dot">$1</b>').replace(/«\s?(.+?)\s?»/g, '<strong>«&nbsp;$1&nbsp;»</strong>');
+            },
+
+            plain(text) { return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/['’]/g, ' ').toLowerCase(); },
+            get searching() { return this.query.trim().length > 1; },
+            get results() {
+                if (!this.searching) return [];
+                const small = ['de', 'du', 'des', 'la', 'le', 'les', 'un', 'une', 'et', 'en', 'au', 'aux', 'je', 'ma', 'mon', 'mes', 'pour', 'sur', 'comment', 'faire', 'est', 'que', 'qui', 'avec', 'dans', 'par'];
+                const all = this.plain(this.query).split(/[^a-z0-9]+/).filter(w => w.length > 1);
+                const words = all.filter(w => !small.includes(w)).map(w => w.length > 4 ? w.replace(/(er|ez|es|e|s|x)$/, '') : w);
+                if (!words.length) return [];
+                // Début de mot : « vente » ne doit pas trouver « inventaire »
+                const has = (text, w) => (' ' + this.plain(text).replace(/[^a-z0-9]+/g, ' ')).includes(' ' + w);
+                const score = (fields) => {
+                    let total = 0;
+                    for (const w of words) {
+                        const hit = fields.find(([text]) => has(text, w));
+                        if (!hit) return 0;
+                        total += hit[1];
+                    }
+                    return total;
+                };
+                const found = [];
+                for (const t of Object.values(this.guide.topics)) {
+                    const section = this.guide.sections[t.section];
+                    const n = score([[t.title, 10], [t.words, 7], [t.intro, 4], [section.title, 2], [t.steps.map(s => s.title + ' ' + s.text).join(' '), 1]]);
+                    if (n) found.push({ key: t.id, n, href: '#' + t.id, title: t.title, text: t.intro, icon: section.icon, color: section.color });
+                }
+                this.guide.problems.forEach((p, i) => {
+                    const n = score([[p.q, 8], [p.a, 1]]);
+                    if (n) found.push({ key: 'p' + i, n, problem: i, href: '#gd-problems', title: p.q, text: p.a, icon: this.$refs.help.innerHTML, color: '#e11d48' });
+                });
+                return found.sort((a, b) => b.n - a.n).slice(0, 12);
+            },
+        });
+    </script>
+
+    <style>
+        .gd { --c: #4f46e5; color: #0f172a; font-size: 1rem; line-height: 1.55; max-width: 1180px; margin: -1rem auto 0; width: 100%; }
+        .gd svg { width: 1.25rem; height: 1.25rem; flex: none; }
+        .gd h2 { font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; text-wrap: balance; }
+        .gd a, .gd button { transition: background-color .15s, border-color .15s, color .15s, transform .15s; }
+        .gd :is(a, button):focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+        .gd-muted { color: #475569; }
+        .gd-stack { display: grid; gap: 3rem; }
+        .gd section > h2 { margin-bottom: 1rem; }
+        #gd-problems { scroll-margin-top: 5.5rem; }
+
+        .gd-hero { background: #1e1b4b; color: #fff; border-radius: 1.25rem; padding: clamp(1.75rem, 5vw, 3.25rem) clamp(1.25rem, 5vw, 3.5rem); margin-bottom: 2.5rem; }
+        .gd-hello { color: #c7d2fe; }
+        .gd-hero h1 { font-size: clamp(1.75rem, 5vw, 2.75rem); font-weight: 800; letter-spacing: -.025em; line-height: 1.1; margin: .25rem 0 1.5rem; }
+        .gd-search { display: flex; align-items: center; gap: .75rem; background: #fff; border-radius: .9rem; padding: 0 1.1rem; max-width: 44rem; color: #475569; }
+        .gd-search:focus-within { box-shadow: 0 0 0 4px #818cf8; }
+        .gd-search input { flex: 1; min-width: 0; border: 0; background: none; padding: 1.05rem 0; font-size: 1.1rem; color: #0f172a; box-shadow: none !important; outline: 0; }
+        .gd-search input::placeholder { color: #64748b; }
+        .gd-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1.1rem; font-size: .9rem; }
+        .gd-chips span { color: #c7d2fe; margin-right: .25rem; }
+        .gd-chips a { background: #312e81; border-radius: 99px; padding: .4rem .9rem; }
+        .gd-chips a:hover { background: #4338ca; }
+
+        .gd-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1rem; }
+        .gd-tabs { display: flex; flex-wrap: wrap; gap: .25rem; background: #e2e8f0; border-radius: .75rem; padding: .25rem; font-size: .9rem; }
+        .gd-tabs button { padding: .45rem .9rem; border-radius: .55rem; color: #334155; font-weight: 500; }
+        .gd-tabs button[aria-pressed=true] { background: #fff; color: #3730a3; font-weight: 600; }
+        .gd-bar { height: .4rem; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-bottom: 1rem; }
+        .gd-bar i { display: block; height: 100%; background: #059669; border-radius: 99px; transition: width .3s; }
+        .gd-path { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: .6rem; }
+        .gd-path a { display: flex; align-items: center; gap: .8rem; height: 100%; background: #fff; border: 1px solid #e2e8f0; border-radius: .9rem; padding: .85rem 1rem; font-weight: 600; line-height: 1.35; }
+        .gd-path a:hover { border-color: #818cf8; background: #f5f7ff; }
+        .gd-path b { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 50%; background: #e0e7ff; color: #3730a3; font-weight: 700; }
+        .gd-path .done b { background: #059669; color: #fff; }
+        .gd-path .done { color: #475569; }
+
+        .gd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.75rem, 1fr)); gap: 1rem; }
+        .gd-card { display: flex; flex-direction: column; background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1.35rem; }
+        .gd-card:hover { border-color: var(--c); transform: translateY(-2px); }
+        .gd-card strong { font-size: 1.1rem; margin-top: 1rem; }
+        .gd-card small { font-size: .92rem; color: #475569; flex: 1; }
+        .gd-card em { font-style: normal; font-size: .88rem; font-weight: 600; color: var(--c); margin-top: .9rem; }
+        .gd-ico { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: .8rem; color: var(--c); background: color-mix(in srgb, var(--c) 11%, #fff); }
+        .gd-ico svg { width: 1.5rem; height: 1.5rem; }
+
+        .gd-list { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; overflow: hidden; margin-top: 1.25rem; }
+        .gd-list:not(:has(a)) { display: none; }
+        .gd-row { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.25rem; }
+        .gd-row + .gd-row { border-top: 1px solid #e2e8f0; }
+        .gd-row:hover { background: #f8fafc; }
+        .gd-row-text { flex: 1; min-width: 0; }
+        .gd-row strong { display: block; font-weight: 600; }
+        .gd-row small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .92rem; color: #475569; }
+        .gd-go { color: #94a3b8; }
+        .gd-count, .gd-seen { font-size: .88rem; color: #475569; white-space: nowrap; }
+        .gd-seen { display: inline-flex; align-items: center; gap: .2rem; color: #047857; font-weight: 600; }
+
+        .gd-faq { background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem; overflow: hidden; }
+        .gd-faq > div + div { border-top: 1px solid #e2e8f0; }
+        .gd-faq button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; text-align: left; font-weight: 600; }
+        .gd-faq button:hover { background: #f8fafc; }
+        .gd-faq button svg { color: #64748b; transition: transform .2s; }
+        .gd-faq .open button svg { transform: rotate(180deg); }
+        .gd-answer { padding: 0 1.25rem 1.25rem; color: #334155; max-width: 46rem; }
+        .gd-links { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .9rem; font-size: .92rem; }
+        .gd-links a { background: #eef2ff; color: #3730a3; font-weight: 600; border-radius: 99px; padding: .4rem .9rem; }
+        .gd-links a:hover { background: #e0e7ff; }
+        .gd-links span { color: #475569; }
+        .gd-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.1rem 2rem; }
+        .gd-words dt { font-weight: 700; }
+        .gd-words dd { color: #475569; font-size: .95rem; }
+
+        .gd-back { display: inline-flex; align-items: center; gap: .4rem; color: #4338ca; font-weight: 600; margin-bottom: 1rem; }
+        .gd-back:hover { text-decoration: underline; }
+        .gd section > .gd-back + h2 { font-size: 1.75rem; margin-bottom: .15rem; }
+        .gd-videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; margin-top: 1.5rem; }
+        .gd-videos button { position: relative; display: block; width: 100%; aspect-ratio: 16/9; border-radius: .9rem; overflow: hidden; background: #1e293b; }
+        .gd-videos img { width: 100%; height: 100%; object-fit: cover; }
+        .gd-videos i { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: #fff; color: #4338ca; }
+        .gd-videos button span { position: absolute; right: .5rem; bottom: .5rem; background: rgb(15 23 42 / .85); color: #fff; font-size: .85rem; border-radius: .35rem; padding: .1rem .45rem; }
+        .gd-videos iframe { width: 100%; aspect-ratio: 16/9; border: 0; border-radius: .9rem; }
+        .gd-videos figcaption { margin-top: .6rem; }
+        .gd-videos small { display: block; font-size: .92rem; color: #475569; }
+
+        .gd-title { font-size: clamp(1.5rem, 4vw, 2.1rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
+        .gd-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; background: #4338ca; color: #fff; font-weight: 600; border-radius: .75rem; padding: .7rem 1.2rem; }
+        .gd-btn:hover { background: #3730a3; }
+        .gd-btn-soft { background: #e0e7ff; color: #3730a3; }
+        .gd-btn-soft:hover { background: #c7d2fe; }
+        .gd-btn-plain { background: none; color: #334155; border: 1px solid #cbd5e1; }
+        .gd-btn-plain:hover { background: #f1f5f9; }
+        .gd-btn:disabled { opacity: .4; pointer-events: none; }
+        .gd-tip { display: flex; gap: .7rem; background: #fffbeb; border: 1px solid #fde68a; color: #713f12; border-radius: .9rem; padding: .85rem 1.1rem; margin-bottom: 1.25rem; }
+        .gd-tip svg { margin-top: .15rem; color: #b45309; }
+
+        .gd-player { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+        .gd-steps { position: sticky; top: 5.5rem; }
+        .gd-steps button { display: flex; align-items: center; gap: .75rem; width: 100%; text-align: left; padding: .55rem .7rem; border-radius: .75rem; color: #475569; line-height: 1.35; font-size: .95rem; }
+        .gd-steps button:hover { background: #e9eef5; }
+        .gd-steps b { display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 2px solid #cbd5e1; font-size: .85rem; }
+        .gd-steps .past b { background: #d1fae5; border-color: #d1fae5; color: #065f46; }
+        .gd-steps [aria-current=step] { background: #fff; color: #0f172a; font-weight: 600; }
+        .gd-steps [aria-current=step] b { background: #4338ca; border-color: #4338ca; color: #fff; }
+        .gd-stage { background: #fff; border: 1px solid #e2e8f0; border-radius: 1.1rem; padding: clamp(1rem, 3vw, 1.75rem); scroll-margin-top: 5rem; }
+        .gd-of { color: #475569; font-size: .92rem; }
+        .gd-stage h2 { font-size: 1.4rem; }
+        .gd-text { font-size: 1.05rem; line-height: 1.7; color: #334155; max-width: 46rem; margin: .35rem 0 1.25rem; }
+        .gd-text strong { color: #0f172a; font-weight: 600; }
+        .gd-dot { display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: #e11d48; color: #fff; font-size: .85rem; line-height: 1; vertical-align: .05em; }
+        .gd-shot { position: relative; display: block; width: 100%; background: #eef2f7; border-radius: .9rem; padding: clamp(.4rem, 2vw, 1.1rem); cursor: zoom-in; }
+        .gd-shot img { display: block; margin: 0 auto; width: auto; height: auto; max-width: 100%; max-height: 62vh; border-radius: .5rem; border: 1px solid #dbe2ea; }
+        .gd-shot span { position: absolute; right: .75rem; bottom: .75rem; display: inline-flex; align-items: center; gap: .3rem; background: rgb(15 23 42 / .82); color: #fff; font-size: .85rem; border-radius: .5rem; padding: .3rem .6rem; }
+        .gd-nav { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1.25rem; }
+        .gd-end { text-align: center; padding: 2.5rem 1rem 1.5rem; display: grid; justify-items: center; gap: .75rem; }
+        .gd-end > b { display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 50%; background: #059669; color: #fff; }
+        .gd-end > b svg { width: 2.25rem; height: 2.25rem; }
+        .gd-end .gd-links { justify-content: center; margin-top: 1rem; }
+        .gd-bar-mobile { display: none; }
+
+        .gd-zoom { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; overflow: auto; background: rgb(15 23 42 / .88); padding: 3.5rem 1rem 1rem; cursor: zoom-out; }
+        .gd-zoom img { max-width: 100%; border-radius: .6rem; background: #fff; }
+        .gd-zoom button { position: fixed; top: .75rem; right: .75rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: #fff; color: #0f172a; }
+        .gd-zoom button svg { width: 1.5rem; height: 1.5rem; }
+
+        @media (max-width: 900px) {
+            .gd-player { grid-template-columns: minmax(0, 1fr); }
+            .gd-steps { display: none; }
+            .gd-bar-mobile { display: block; margin: .4rem 0 1rem; }
+            .gd-head .gd-btn { width: 100%; }
+            .gd-nav .gd-btn { flex: 1; padding-inline: .6rem; }
+            .gd-count { display: none; }
+            /* Au doigt, l'image agrandie garde une taille lisible et se fait défiler */
+            .gd-zoom { place-items: center start; }
+            .gd-zoom img { max-width: none; width: max(100%, 56rem); }
+        }
+        @media (prefers-reduced-motion: reduce) { .gd *, .gd-bar i { transition: none !important; } }
+    </style>
 </x-filament-panels::page>
