@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources;
 
+use App\Exceptions\PurchaseStockException;
 use App\Filament\Resources\PurchaseResource\Pages;
 use App\Filament\Resources\PurchaseResource\RelationManagers;
 use App\Filament\Traits\RestrictedForCashier;
 use App\Models\Purchase;
 use App\Models\Product;
+use App\Models\Supplier;
 use App\Models\Warehouse;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -16,7 +18,8 @@ use Filament\Tables\Table;
 use Filament\Infolists\Infolist;
 use Filament\Infolists\Components;
 use Filament\Facades\Filament;
-use Illuminate\Support\Str;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 
 class PurchaseResource extends Resource
 {
@@ -70,6 +73,36 @@ class PurchaseResource extends Resource
         return $query;
     }
 
+    /** Supprime tout ou rien : un achat dont la marchandise est partie reste en place, avec l'explication. */
+    public static function deletePurchases(iterable $purchases): bool
+    {
+        try {
+            DB::transaction(function () use ($purchases) {
+                foreach ($purchases as $purchase) {
+                    $purchase->delete();
+                }
+            });
+        } catch (PurchaseStockException $e) {
+            static::notifyStockRefusal('Achat non supprimé', $e);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    public static function notifyStockRefusal(string $title, PurchaseStockException $e): void
+    {
+        Notification::make()->title($title)->body($e->getMessage())->danger()->persistent()->send();
+    }
+
+    /** Total TTC affiché pour la ligne en cours de saisie */
+    protected static function updateLineTotal(Forms\Get $get, Forms\Set $set): void
+    {
+        $totalHt = round((float) $get('quantity') * round((float) $get('unit_price')));
+        $set('total_price', $totalHt + round($totalHt * (float) $get('vat_rate') / 100));
+    }
+
     public static function form(Form $form): Form
     {
         $companyId = Filament::getTenant()?->id;
@@ -88,12 +121,18 @@ class PurchaseResource extends Resource
                             ->relationship('supplier', 'name', fn ($query) => $query->where('company_id', $companyId))
                             ->searchable()
                             ->preload()
+                            ->createOptionForm([
+                                Forms\Components\TextInput::make('name')->label('Nom')->required()->maxLength(255),
+                                Forms\Components\TextInput::make('phone')->label('Téléphone')->tel()->required()->maxLength(255),
+                            ])
+                            ->createOptionUsing(fn (array $data) => Supplier::create($data + ['company_id' => $companyId])->id)
+                            ->createOptionModalHeading('Nouveau fournisseur')
+                            ->createOptionAction(fn ($action) => $action->visible(fn () => SupplierResource::canCreate()))
                             ->required(),
                         Forms\Components\Select::make('warehouse_id')
                             ->label('Entrepôt de réception')
                             ->options(fn () => static::getAccessibleWarehouses()->pluck('name', 'id'))
-                            ->default(fn () => $user?->defaultWarehouse()?->id)
-                            ->default(fn () => Warehouse::getDefault($companyId)?->id)
+                            ->default(fn () => $user?->defaultWarehouse()?->id ?? Warehouse::getDefault($companyId)?->id)
                             ->required()
                             ->searchable(),
                         Forms\Components\Select::make('status')
@@ -105,17 +144,12 @@ class PurchaseResource extends Resource
                             ])
                             ->required()
                             ->default('pending')
+                            ->helperText('« Terminé » fait entrer la marchandise en stock')
                             ->live(),
                         Forms\Components\Select::make('payment_method')
                             ->label('Mode de paiement')
-                            ->options([
-                                'cash' => 'Espèces',
-                                'card' => 'Carte bancaire',
-                                'transfer' => 'Virement SEPA',
-                                'check' => 'Chèque',
-                                'sepa_debit' => 'Prélèvement SEPA',
-                                'paypal' => 'PayPal',
-                            ])
+                            ->options(fn (?Purchase $record) => Purchase::PAYMENT_METHODS
+                                + array_intersect_key(Purchase::OLD_PAYMENT_METHODS, [$record?->payment_method => true]))
                             ->required(),
                         Forms\Components\Select::make('bank_account_id')
                             ->label('Compte de paiement')
@@ -133,11 +167,8 @@ class PurchaseResource extends Resource
                             ->minValue(0)
                             ->maxValue(100)
                             ->default(0)
-                            ->live(onBlur: true)
-                            ->helperText('Appliquée sur le total TTC')
-                            ->afterStateUpdated(function ($state, $record) {
-                                if ($record) { $record->recalculateTotals(); }
-                            }),
+                            ->dehydrateStateUsing(fn ($state) => $state ?: 0)
+                            ->helperText('Appliquée sur le total TTC'),
                         Forms\Components\Placeholder::make('total_ht_display')
                             ->label('Total HT')
                             ->content(fn (?Purchase $record) => $record ? number_format($record->total_ht ?? 0, 2, ',', ' ') . ' ' . (Filament::getTenant()->currency ?? 'XOF') : '-'),
@@ -177,20 +208,13 @@ class PurchaseResource extends Resource
                                     ->preload()
                                     ->required()
                                     ->live()
-                                    ->afterStateUpdated(function ($state, Forms\Set $set) {
-                                        if ($state) {
-                                            $product = Product::find($state);
-                                            if ($product) {
-                                                $set('unit_price', $product->purchase_price ?? 0);
-                                                $set('vat_rate', $product->vat_rate_purchase ?? 20);
-                                                $set('quantity', 1);
-                                                
-                                                // Calculer le total
-                                                $vatRate = $product->vat_rate_purchase ?? 20;
-                                                $totalHt = $product->purchase_price ?? 0;
-                                                $vat = round($totalHt * ($vatRate / 100), 2);
-                                                $set('total_price', $totalHt + $vat);
-                                            }
+                                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
+                                        if ($product = Product::find($state)) {
+                                            // Colonne « P.U. HT » : le prix HT, même si la fiche est saisie en TTC
+                                            $set('unit_price', (int) $product->purchase_price_ht);
+                                            $set('vat_rate', (float) $product->vat_rate_purchase);
+                                            $set('quantity', $get('quantity') ?: 1);
+                                            static::updateLineTotal($get, $set);
                                         }
                                     })
                                     ->columnSpan(2),
@@ -199,45 +223,27 @@ class PurchaseResource extends Resource
                                     ->required()
                                     ->numeric()
                                     ->default(1)
-                                    ->minValue(1)
+                                    ->minValue(0.001)
                                     ->live(onBlur: true)
-                                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                                        $quantity = $state ?? 0;
-                                        $unitPrice = $get('unit_price') ?? 0;
-                                        $vatRate = $get('vat_rate') ?? 20;
-                                        $totalHt = $quantity * $unitPrice;
-                                        $vat = round($totalHt * ($vatRate / 100), 2);
-                                        $set('total_price', $totalHt + $vat);
-                                    })
+                                    ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set) => static::updateLineTotal($get, $set))
                                     ->columnSpan(1),
                                 Forms\Components\TextInput::make('unit_price')
                                     ->label('P.U. HT')
                                     ->required()
                                     ->numeric()
+                                    ->minValue(0)
                                     ->prefix(fn () => Filament::getTenant()->currency ?? 'XOF')
                                     ->live(onBlur: true)
-                                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                                        $quantity = $get('quantity') ?? 0;
-                                        $unitPrice = $state ?? 0;
-                                        $vatRate = $get('vat_rate') ?? 20;
-                                        $totalHt = $quantity * $unitPrice;
-                                        $vat = round($totalHt * ($vatRate / 100), 2);
-                                        $set('total_price', $totalHt + $vat);
-                                    })
+                                    ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set) => static::updateLineTotal($get, $set))
                                     ->columnSpan(1),
                                 Forms\Components\Select::make('vat_rate')
                                     ->label('TVA')
                                     ->options(Product::getCommonVatRates())
-                                    ->default(20.00)
+                                    ->default(0)
+                                    ->formatStateUsing(fn ($state) => (float) $state)
+                                    ->selectablePlaceholder(false)
                                     ->live()
-                                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                                        $quantity = $get('quantity') ?? 0;
-                                        $unitPrice = $get('unit_price') ?? 0;
-                                        $vatRate = $state ?? 20;
-                                        $totalHt = $quantity * $unitPrice;
-                                        $vat = round($totalHt * ($vatRate / 100), 2);
-                                        $set('total_price', $totalHt + $vat);
-                                    })
+                                    ->afterStateUpdated(fn (Forms\Get $get, Forms\Set $set) => static::updateLineTotal($get, $set))
                                     ->columnSpan(1),
                                 Forms\Components\TextInput::make('total_price')
                                     ->label('Total TTC')
@@ -250,6 +256,8 @@ class PurchaseResource extends Resource
                             ->columns(6)
                             ->addActionLabel('+ Ajouter un article')
                             ->defaultItems(1)
+                            ->minItems(1)
+                            ->validationMessages(['min' => 'Ajoutez au moins un article.'])
                             ->reorderable(false)
                             ->collapsible()
                             ->itemLabel(fn (array $state): ?string => 
@@ -353,7 +361,8 @@ class PurchaseResource extends Resource
                 Tables\Actions\EditAction::make()
                     ->label('Modifier'),
                 Tables\Actions\DeleteAction::make()
-                    ->label('Supprimer'),
+                    ->label('Supprimer')
+                    ->action(fn (Purchase $record, Tables\Actions\DeleteAction $action) => static::deletePurchases([$record]) && $action->success()),
                 Tables\Actions\Action::make('invoice')
                     ->label('Facture')
                     ->icon('heroicon-o-document-text')
@@ -388,7 +397,8 @@ class PurchaseResource extends Resource
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make()
-                        ->label('Supprimer la sélection'),
+                        ->label('Supprimer la sélection')
+                        ->action(fn ($records, Tables\Actions\DeleteBulkAction $action) => static::deletePurchases($records) && $action->success()),
                 ]),
             ]);
     }

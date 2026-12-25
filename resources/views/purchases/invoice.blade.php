@@ -662,7 +662,7 @@
             <div class="info-card-content">
                 <h3>Informations de paiement</h3>
                 <p>
-                    Mode: {{ ucfirst($purchase->payment_method ?? 'Non spécifié') }}<br>
+                    Mode: {{ $purchase->payment_method_label }}<br>
                     Référence: {{ $purchase->reference ?? $purchase->invoice_number }}
                 </p>
             </div>

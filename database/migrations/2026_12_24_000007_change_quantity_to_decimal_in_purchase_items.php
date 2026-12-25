@@ -1,0 +1,23 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/** Un achat de 2,5 kg était arrondi à 3 sur MySQL, alors que le stock en recevait 2,5. */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('purchase_items', function (Blueprint $table) {
+            $table->decimal('quantity', 10, 3)->change();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('purchase_items', function (Blueprint $table) {
+            $table->integer('quantity')->change();
+        });
+    }
+};

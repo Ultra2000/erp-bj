@@ -24,6 +24,9 @@ class SupplierResource extends Resource
     protected static ?string $navigationGroup = 'Stocks & Achats';
 
     protected static ?int $navigationSort = 2;
+    protected static ?string $navigationLabel = 'Fournisseurs';
+    protected static ?string $modelLabel = 'Fournisseur';
+    protected static ?string $pluralModelLabel = 'Fournisseurs';
 
     public static function canAccess(): bool
     {
@@ -42,7 +45,6 @@ class SupplierResource extends Resource
                 Forms\Components\TextInput::make('email')
                     ->label('Email')
                     ->email()
-                    ->required()
                     ->maxLength(255),
                 Forms\Components\TextInput::make('phone')
                     ->label('Téléphone')
@@ -51,11 +53,12 @@ class SupplierResource extends Resource
                     ->maxLength(255),
                 Forms\Components\TextInput::make('address')
                     ->label('Adresse')
-                    ->required()
                     ->maxLength(255),
                 Forms\Components\TextInput::make('city')
+                    ->label('Ville')
                     ->maxLength(255),
                 Forms\Components\TextInput::make('country')
+                    ->label('Pays')
                     ->maxLength(255),
                 Forms\Components\Textarea::make('notes')
                     ->maxLength(65535)
@@ -80,8 +83,10 @@ class SupplierResource extends Resource
                     ->label('Adresse')
                     ->searchable(),
                 Tables\Columns\TextColumn::make('city')
+                    ->label('Ville')
                     ->searchable(),
                 Tables\Columns\TextColumn::make('country')
+                    ->label('Pays')
                     ->searchable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Créé le')

@@ -493,7 +493,7 @@
                     <div class="info-card-title">Détails</div>
                     <div class="info-card-name">Informations de paiement</div>
                     <div class="info-card-text">
-                        Mode: {{ ucfirst($purchase->payment_method ?? 'Non spécifié') }}<br>
+                        Mode: {{ $purchase->payment_method_label }}<br>
                         Référence: {{ $purchase->reference ?? $purchase->invoice_number }}<br>
                         @if($purchase->warehouse)Entrepôt: {{ $purchase->warehouse->name }}@endif
                     </div>

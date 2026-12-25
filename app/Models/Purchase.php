@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\PurchaseStockException;
 use App\Models\Traits\BelongsToCompany;
 use App\Models\Traits\HasWarehouseScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -33,6 +34,21 @@ class Purchase extends Model
         'notes',
         'discount_percent',
         'tax_percent',
+    ];
+
+    /** Moyens de paiement proposés */
+    public const PAYMENT_METHODS = [
+        'cash' => 'Espèces',
+        'mobile_money' => 'Mobile Money',
+        'transfer' => 'Virement',
+        'check' => 'Chèque',
+        'card' => 'Carte bancaire',
+    ];
+
+    /** Moyens encore présents sur d'anciens achats */
+    public const OLD_PAYMENT_METHODS = [
+        'sepa_debit' => 'Prélèvement',
+        'paypal' => 'PayPal',
     ];
 
     protected $casts = [
@@ -165,18 +181,21 @@ class Purchase extends Model
             }
             */
 
-            if ($purchase->isDirty('status')) {
-                $oldStatus = $purchase->getOriginal('status');
-                $newStatus = $purchase->status;
+            $wasReceived = $purchase->getOriginal('status') === 'completed';
+            $isReceived = $purchase->status === 'completed';
+            $oldWarehouseId = $purchase->getOriginal('warehouse_id');
 
-                if ($oldStatus === 'completed' && $newStatus !== 'completed') {
-                    // Annuler la réception de stock
-                    $purchase->reverseStockReception();
-                }
-                elseif ($oldStatus !== 'completed' && $newStatus === 'completed') {
-                    // Ajouter au stock
-                    $purchase->processStockReception();
-                }
+            if ($wasReceived && !$isReceived) {
+                $purchase->moveItems(-1, $oldWarehouseId, 'Annulation achat');
+            } elseif (!$wasReceived && $isReceived) {
+                $purchase->processStockReception();
+            } elseif ($isReceived && $purchase->wasChanged('warehouse_id')) {
+                $purchase->moveItems(-1, $oldWarehouseId, "Changement d'entrepôt achat");
+                $purchase->moveItems(1, $purchase->warehouse_id, "Changement d'entrepôt achat");
+            }
+
+            if ($wasReceived && $isReceived && $purchase->wasChanged('discount_percent')) {
+                $purchase->items()->get()->each(fn (PurchaseItem $item) => $purchase->applyPurchasePrice($item));
             }
         });
 
@@ -188,25 +207,16 @@ class Purchase extends Model
     }
 
     /**
-     * Ajouter le stock à l'entrepôt lors de la réception d'achat
+     * Réception : la marchandise entre en stock et la fiche produit prend le prix payé
      */
     public function processStockReception(): void
     {
-        $warehouse = $this->warehouse ?? Warehouse::getDefault($this->company_id);
-        
-        if (!$warehouse) {
+        if (!$this->receptionWarehouse($this->warehouse_id)) {
             throw new \Exception("Aucun entrepôt disponible pour traiter l'achat.");
         }
 
-        foreach ($this->items as $item) {
-            $warehouse->adjustStock(
-                $item->product_id,
-                $item->quantity,
-                'purchase',
-                "Achat {$this->invoice_number}",
-                null
-            );
-        }
+        $this->moveItems(1, $this->warehouse_id, 'Achat');
+        $this->items()->get()->each(fn (PurchaseItem $item) => $this->applyPurchasePrice($item, true));
     }
 
     /**
@@ -214,21 +224,94 @@ class Purchase extends Model
      */
     public function reverseStockReception(): void
     {
-        $warehouse = $this->warehouse ?? Warehouse::getDefault($this->company_id);
-        
-        if (!$warehouse) {
+        $this->moveItems(-1, $this->warehouse_id, 'Annulation achat');
+    }
+
+    /** Toutes les lignes entrent (1) ou sortent (-1), relues en base : la relation chargée peut être ancienne. */
+    protected function moveItems(int $direction, ?int $warehouseId, string $reason): void
+    {
+        foreach ($this->items()->get() as $item) {
+            $this->moveStock($item->product_id, $direction * (float) $item->quantity, $reason, $warehouseId);
+        }
+    }
+
+    protected function receptionWarehouse(?int $warehouseId): ?Warehouse
+    {
+        return ($warehouseId ? Warehouse::withoutGlobalScopes()->find($warehouseId) : null)
+            ?? Warehouse::getDefault($this->company_id);
+    }
+
+    /**
+     * Fait entrer (+) ou sortir (-) un produit de cet achat.
+     * Refuse de reprendre ce qui a déjà été vendu ou déplacé.
+     */
+    public function moveStock(int $productId, float $quantity, string $reason, ?int $warehouseId = null): void
+    {
+        $warehouse = $this->receptionWarehouse($warehouseId ?? $this->warehouse_id);
+        if (!$warehouse || $quantity == 0) {
             return;
         }
 
-        foreach ($this->items as $item) {
-            $warehouse->adjustStock(
-                $item->product_id,
-                -$item->quantity,
-                'return_out',
-                "Annulation achat {$this->invoice_number}",
-                null
-            );
+        $reason = "{$reason} {$this->invoice_number}";
+
+        if ($quantity > 0) {
+            $warehouse->adjustStock($productId, $quantity, 'purchase', $reason);
+
+            return;
         }
+
+        if ($warehouse->allow_negative_stock || $warehouse->getProductStock($productId, null) >= -$quantity) {
+            $warehouse->adjustStock($productId, $quantity, 'return_out', $reason);
+
+            return;
+        }
+
+        // Stock rangé dans des emplacements : on le prend comme pour une vente
+        $available = $warehouse->getProductStock($productId);
+        $taken = $available < -$quantity
+            ? 0
+            : -collect($warehouse->deductStockFIFO($productId, -$quantity, 'return_out', $reason))->sum('quantity');
+
+        if (round($taken + $quantity, 4) < 0) {
+            $label = fn (float $value) => rtrim(rtrim(number_format($value, 3, ',', ' '), '0'), ',');
+
+            throw new PurchaseStockException(sprintf(
+                "%s : il faudrait en retirer %s, mais il n'en reste que %s dans %s. Le reste a déjà été vendu ou déplacé. Rien n'a été modifié.",
+                Product::withoutGlobalScopes()->find($productId)?->name, $label(-$quantity), $label($available), $warehouse->name,
+            ));
+        }
+    }
+
+    /**
+     * La fiche produit prend le dernier prix payé (remise déduite), pour que la
+     * marge et la valeur du stock restent justes. Le prix de vente ne change jamais.
+     * Corriger un vieil achat ne remplace pas le prix d'un achat plus récent.
+     */
+    public function applyPurchasePrice(PurchaseItem $item, bool $justReceived = false): void
+    {
+        $priceHt = round($item->unit_price_ht * (1 - (float) $this->discount_percent / 100));
+        $product = Product::withoutGlobalScopes()->find($item->product_id);
+
+        // Prix inchangé : ne pas réécrire, l'aller-retour HT/TTC ferait bouger la fiche d'un franc
+        if (!$product || $priceHt <= 0 || $priceHt == $product->purchase_price_ht) {
+            return;
+        }
+
+        $replaced = !$justReceived && static::withoutGlobalScopes()
+            ->where('company_id', $this->company_id)
+            ->where('status', 'completed')
+            ->where('id', '>', $this->id)
+            ->whereHas('items', fn ($query) => $query->where('product_id', $item->product_id))
+            ->exists();
+        if ($replaced) {
+            return;
+        }
+
+        $vatRate = $product->prices_include_vat ? (float) $product->vat_rate_purchase : 0;
+        $product->update([
+            'purchase_price' => round($priceHt * (1 + $vatRate / 100)),
+            'purchase_price_ht' => $priceHt,
+        ]);
     }
 
     public function supplier(): BelongsTo
@@ -259,6 +342,11 @@ class Purchase extends Model
     public function getRemainingAmountAttribute(): float
     {
         return max(0, (float) $this->total - (float) $this->amount_paid);
+    }
+
+    public function getPaymentMethodLabelAttribute(): string
+    {
+        return (self::PAYMENT_METHODS + self::OLD_PAYMENT_METHODS)[$this->payment_method] ?? 'Non spécifié';
     }
 
     public function getPaymentStatusLabelAttribute(): string
@@ -300,6 +388,10 @@ class Purchase extends Model
         $this->total_ht = round($totalHt * (1 - $this->discount_percent / 100));
         $this->total_vat = round($totalVat * (1 - $this->discount_percent / 100));
         $this->total = round($afterDiscount);
+        // Un total qui change peut rouvrir un achat déjà soldé, ou solder un achat partiel
+        if ($this->amount_paid > 0) {
+            $this->payment_status = $this->amount_paid >= $this->total ? 'paid' : 'partial';
+        }
         $this->save();
 
         // Créer la transaction bancaire si achat completed avec compte bancaire

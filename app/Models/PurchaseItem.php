@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use App\Models\Warehouse;
 
 class PurchaseItem extends Model
 {
@@ -24,6 +23,7 @@ class PurchaseItem extends Model
     ];
 
     protected $casts = [
+        'quantity' => 'float',
         // Montants en FCFA : entiers
         'unit_price' => 'integer',
         'unit_price_ht' => 'integer',
@@ -44,56 +44,43 @@ class PurchaseItem extends Model
             $item->calculateVat();
         });
 
-        // Mise à jour du stock uniquement si l'achat est terminé
+        // Achat terminé : le stock et le prix d'achat suivent chaque correction de ligne
         static::created(function ($item) {
-            if ($item->purchase->status === 'completed') {
-                $warehouse = $item->purchase->warehouse ?? Warehouse::getDefault($item->purchase->company_id);
-                if ($warehouse) {
-                    $warehouse->adjustStock(
-                        $item->product_id,
-                        $item->quantity,
-                        'purchase',
-                        "Ajout article achat {$item->purchase->invoice_number}",
-                        null
-                    );
-                }
+            if ($purchase = $item->receivedPurchase()) {
+                $purchase->moveStock($item->product_id, (float) $item->quantity, 'Achat');
+                $purchase->applyPurchasePrice($item);
             }
         });
 
         static::updated(function ($item) {
-            if ($item->purchase->status === 'completed') {
-                $warehouse = $item->purchase->warehouse ?? Warehouse::getDefault($item->purchase->company_id);
-                if ($warehouse) {
-                    $oldQuantity = $item->getOriginal('quantity');
-                    $diff = $item->quantity - $oldQuantity;
-                    
-                    if ($diff != 0) {
-                        $warehouse->adjustStock(
-                            $item->product_id,
-                            $diff,
-                            'purchase_adjustment',
-                            "Modification quantité achat {$item->purchase->invoice_number}",
-                            null
-                        );
-                    }
-                }
+            if (!$purchase = $item->receivedPurchase()) {
+                return;
+            }
+
+            $oldProductId = (int) $item->getOriginal('product_id');
+            $oldQuantity = (float) $item->getOriginal('quantity');
+
+            if ($oldProductId !== (int) $item->product_id) {
+                $purchase->moveStock($oldProductId, -$oldQuantity, 'Produit corrigé achat');
+                $purchase->moveStock($item->product_id, (float) $item->quantity, 'Produit corrigé achat');
+            } else {
+                $purchase->moveStock($item->product_id, (float) $item->quantity - $oldQuantity, 'Quantité corrigée achat');
+            }
+
+            if ($item->wasChanged(['product_id', 'unit_price'])) {
+                $purchase->applyPurchasePrice($item);
             }
         });
 
         static::deleted(function ($item) {
-            if ($item->purchase->status === 'completed') {
-                $warehouse = $item->purchase->warehouse ?? Warehouse::getDefault($item->purchase->company_id);
-                if ($warehouse) {
-                    $warehouse->adjustStock(
-                        $item->product_id,
-                        -$item->quantity,
-                        'purchase_cancellation',
-                        "Suppression article achat {$item->purchase->invoice_number}",
-                        null
-                    );
-                }
-            }
+            $item->receivedPurchase()?->moveStock($item->product_id, -(float) $item->quantity, 'Article retiré achat');
         });
+    }
+
+    /** L'achat de cette ligne s'il est terminé, relu en base : son statut a pu changer entre-temps */
+    protected function receivedPurchase(): ?Purchase
+    {
+        return Purchase::withoutGlobalScopes()->where('status', 'completed')->find($this->purchase_id);
     }
 
     /**
@@ -101,12 +88,15 @@ class PurchaseItem extends Model
      */
     public function calculateVat(): void
     {
+        // TVA non précisée : celle du produit, jamais un taux par défaut
+        $this->vat_rate ??= Product::withoutGlobalScopes()->find($this->product_id)?->vat_rate_purchase ?? 0;
+
         // Le prix unitaire est considéré comme HT — montants entiers (FCFA)
         $this->unit_price_ht = round($this->unit_price);
         $this->total_price_ht = round($this->quantity * $this->unit_price_ht);
 
         // Calculer la TVA déductible
-        $vatRate = $this->vat_rate ?? 20;
+        $vatRate = (float) $this->vat_rate;
         $this->vat_amount = round($this->total_price_ht * ($vatRate / 100));
 
         // Total TTC
@@ -118,7 +108,7 @@ class PurchaseItem extends Model
      */
     public function getUnitPriceTtcAttribute(): float
     {
-        $vatRate = $this->vat_rate ?? 20;
+        $vatRate = (float) $this->vat_rate;
         return round($this->unit_price_ht * (1 + $vatRate / 100), 2);
     }
 

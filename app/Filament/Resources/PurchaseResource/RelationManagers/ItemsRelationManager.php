@@ -2,63 +2,29 @@
 
 namespace App\Filament\Resources\PurchaseResource\RelationManagers;
 
-use Filament\Forms;
-use Filament\Forms\Form;
+use App\Filament\Resources\PurchaseResource\Pages\ViewPurchase;
+use Filament\Facades\Filament;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
+/** Articles de l'achat, en lecture seule. Ils se corrigent dans le formulaire « Modifier ». */
 class ItemsRelationManager extends RelationManager
 {
     protected static string $relationship = 'items';
 
     protected static ?string $title = 'Articles';
 
-    public function form(Form $form): Form
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
-        return $form
-            ->schema([
-                Forms\Components\Select::make('product_id')
-                    ->label('Produit')
-                    ->relationship('product', 'name')
-                    ->searchable()
-                    ->preload()
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(function ($state, Forms\Set $set) {
-                        if ($state) {
-                            $product = \App\Models\Product::find($state);
-                            $set('unit_price', $product->price);
-                        }
-                    }),
-                Forms\Components\TextInput::make('quantity')
-                    ->label('Quantité')
-                    ->required()
-                    ->numeric()
-                    ->default(1)
-                    ->live()
-                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                        $set('total_price', $state * $get('unit_price'));
-                    }),
-                Forms\Components\TextInput::make('unit_price')
-                    ->label('Prix unitaire')
-                    ->required()
-                    ->numeric()
-                    ->prefix(fn () => \Filament\Facades\Filament::getTenant()->currency)
-                    ->live()
-                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                        $set('total_price', $state * $get('quantity'));
-                    }),
-                Forms\Components\TextInput::make('total_price')
-                    ->label('Prix total')
-                    ->numeric()
-                    ->prefix(fn () => \Filament\Facades\Filament::getTenant()->currency)
-                    ->disabled(),
-            ]);
+        return is_a($pageClass, ViewPurchase::class, true);
     }
 
     public function table(Table $table): Table
     {
+        $currency = Filament::getTenant()->currency ?? 'XOF';
+
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('product.name')
@@ -66,70 +32,16 @@ class ItemsRelationManager extends RelationManager
                     ->searchable(),
                 Tables\Columns\TextColumn::make('quantity')
                     ->label('Quantité')
-                    ->numeric(),
+                    ->numeric(maxDecimalPlaces: 3),
                 Tables\Columns\TextColumn::make('unit_price')
-                    ->label('Prix unitaire')
-                    ->money(fn () => \Filament\Facades\Filament::getTenant()->currency),
+                    ->label('Prix unitaire HT')
+                    ->money($currency),
+                Tables\Columns\TextColumn::make('vat_rate')
+                    ->label('TVA')
+                    ->formatStateUsing(fn ($state) => (float) $state . ' %'),
                 Tables\Columns\TextColumn::make('total_price')
-                    ->label('Prix total')
-                    ->money(fn () => \Filament\Facades\Filament::getTenant()->currency),
-            ])
-            ->filters([
-                //
-            ])
-            ->headerActions([
-                Tables\Actions\CreateAction::make()
-                    ->label('Ajouter un article')
-                    ->after(function ($record) {
-                        // Mettre à jour le stock du produit
-                        $product = $record->product;
-                        $product->stock += $record->quantity;
-                        $product->save();
-
-                        // Mettre à jour le total de l'achat
-                        $purchase = $record->purchase;
-                        $purchase->recalculateTotals();
-                    }),
-            ])
-            ->actions([
-                Tables\Actions\EditAction::make()
-                    ->label('Modifier')
-                    ->after(function ($record) {
-                        // Mettre à jour le total de l'achat
-                        $purchase = $record->purchase;
-                        $purchase->recalculateTotals();
-                    }),
-                Tables\Actions\DeleteAction::make()
-                    ->label('Supprimer')
-                    ->after(function ($record) {
-                        // Mettre à jour le stock du produit
-                        $product = $record->product;
-                        $product->stock -= $record->quantity;
-                        $product->save();
-
-                        // Mettre à jour le total de l'achat
-                        $purchase = $record->purchase;
-                        $purchase->total = $purchase->items->sum('total_price');
-                        $purchase->save();
-                    }),
-            ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make()
-                        ->label('Supprimer la sélection')
-                        ->after(function ($records) {
-                            foreach ($records as $record) {
-                                // Mettre à jour le stock du produit
-                                $product = $record->product;
-                                $product->stock -= $record->quantity;
-                                $product->save();
-                            }
-
-                            // Mettre à jour le total de l'achat
-                            $purchase = $records->first()->purchase;
-                            $purchase->recalculateTotals();
-                        }),
-                ]),
+                    ->label('Total TTC')
+                    ->money($currency),
             ]);
     }
-} 
+}
