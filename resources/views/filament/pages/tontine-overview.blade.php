@@ -1,7 +1,6 @@
 <x-filament-panels::page>
     @php
         $fmt = fn ($v) => number_format((int) $v, 0, ',', ' ') . ' ' . $currency;
-        $typeLabels = \App\Models\SavingsTransaction::TYPES;
     @endphp
 
     {{-- Sélecteur de période (mouvements & top tontiniers) --}}
@@ -139,8 +138,8 @@
                             <tr class="border-b border-gray-100 dark:border-white/5">
                                 <td class="py-2 pr-2 whitespace-nowrap text-gray-500">@dt($t->created_at, 'd/m/Y H:i')</td>
                                 <td class="py-2 pr-2">{{ $t->customer?->name ?? '—' }}</td>
-                                <td class="py-2 pr-2">{{ $typeLabels[$t->type] ?? $t->type }}</td>
-                                <td @class(['py-2 pr-2 text-right font-semibold', 'text-emerald-600' => $t->amount >= 0, 'text-red-600' => $t->amount < 0])>
+                                <td class="py-2 pr-2">{{ $t->history_label }}</td>
+                                <td @class(['py-2 pr-2 text-right font-semibold', 'text-gray-400 line-through' => $t->reversed_at, 'text-emerald-600' => ! $t->reversed_at && $t->amount >= 0, 'text-red-600' => ! $t->reversed_at && $t->amount < 0])>
                                     {{ ($t->amount >= 0 ? '+' : '') . number_format((int) $t->amount, 0, ',', ' ') }} {{ $currency }}
                                 </td>
                                 <td class="py-2 text-right">{{ $fmt($t->balance_after) }}</td>

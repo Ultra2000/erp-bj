@@ -34,7 +34,7 @@
         table.data thead th { padding: 5px 6px; text-align: left; font-size: 7.5px; font-weight: bold; text-transform: uppercase; border-bottom: 2px solid #4f46e5; color: #312e81; }
         table.data tbody td { padding: 4px 6px; font-size: 9px; border-bottom: 1px solid #eee; }
         table.data tbody tr:nth-child(even) td { background: #f8fafc; }
-        .pos { color: #166534; } .neg { color: #b91c1c; }
+        .pos { color: #166534; } .neg { color: #b91c1c; } .void { color: #94a3b8; text-decoration: line-through; }
         .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid #cbd5e1; text-align: center; color: #64748b; font-size: 7.5px; }
     </style>
 </head>
@@ -103,8 +103,8 @@
         <tr>
             <td>@dt($t->created_at, 'd/m/Y H:i')</td>
             <td>{{ $t->customer?->name ?? '—' }}</td>
-            <td>{{ \App\Models\SavingsTransaction::TYPES[$t->type] ?? $t->type }}</td>
-            <td class="text-right {{ $t->amount >= 0 ? 'pos' : 'neg' }}">{{ ($t->amount >= 0 ? '+' : '') . number_format((int) $t->amount, 0, ',', ' ') }} {{ $currency }}</td>
+            <td>{{ $t->history_label }}</td>
+            <td class="text-right {{ $t->reversed_at ? 'void' : ($t->amount >= 0 ? 'pos' : 'neg') }}">{{ ($t->amount >= 0 ? '+' : '') . number_format((int) $t->amount, 0, ',', ' ') }} {{ $currency }}</td>
             <td class="text-right">{{ $fmt($t->balance_after) }}</td>
         </tr>
         @empty

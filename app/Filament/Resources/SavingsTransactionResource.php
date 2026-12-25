@@ -85,7 +85,7 @@ class SavingsTransactionResource extends Resource
                         'fee' => 'info',
                         default => 'gray',
                     })
-                    ->formatStateUsing(fn (string $state, SavingsTransaction $record) => (SavingsTransaction::TYPES[$state] ?? $state) . ($record->reversed_at ? ' (annulé)' : '')),
+                    ->formatStateUsing(fn (SavingsTransaction $record) => $record->history_label),
                 Tables\Columns\TextColumn::make('amount')
                     ->label('Montant')
                     ->alignEnd()

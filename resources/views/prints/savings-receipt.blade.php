@@ -12,6 +12,7 @@
             'adjustment' => 'AJUSTEMENT ÉPARGNE',
             default => 'REÇU ÉPARGNE',
         };
+        $accountFee = $tx->accountFeePaid();
         $ref = $tx->reference ?: ('EP-' . str_pad((string) $tx->id, 6, '0', STR_PAD_LEFT));
         $paymentLabels = [
             'cash' => 'Espèces',
@@ -122,6 +123,19 @@
         <span>Mode</span>
         <span class="bold">{{ $paymentLabels[$tx->payment_method] ?? ucfirst($tx->payment_method) }}</span>
     </div>
+    @endif
+
+    {{-- Frais de tenue de compte, encaissés en plus au premier dépôt --}}
+    @if($accountFee > 0)
+    <div class="total-row">
+        <span>Frais de tenue de compte</span>
+        <span class="bold">{{ $fmt($accountFee) }}</span>
+    </div>
+    <div class="total-row">
+        <span class="bold">TOTAL VERSÉ</span>
+        <span class="bold">{{ $fmt($tx->amount + $accountFee) }}</span>
+    </div>
+    <div class="xsmall">Frais payés une seule fois, non ajoutés à l'épargne.</div>
     @endif
 
     <hr class="divider">

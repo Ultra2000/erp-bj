@@ -5,7 +5,6 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
     <title>Mouvements d'épargne - {{ $company->name }}</title>
     @php
-        $typeLabels = \App\Models\SavingsTransaction::TYPES;
         $fmt = fn ($v) => number_format((int) $v, 0, ',', ' ') . ' ' . $currency;
     @endphp
     <style>
@@ -27,7 +26,7 @@
         table.data thead th { padding: 6px; text-align: left; font-size: 8px; font-weight: bold; text-transform: uppercase; border-bottom: 2px solid #4f46e5; color: #312e81; }
         table.data tbody td { padding: 5px 6px; font-size: 10px; border-bottom: 1px solid #eee; vertical-align: top; }
         table.data tbody tr:nth-child(even) td { background: #f8f8ff; }
-        .pos { color: #047857; } .neg { color: #b91c1c; }
+        .pos { color: #047857; } .neg { color: #b91c1c; } .void { color: #94a3b8; text-decoration: line-through; }
         .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid #cbd5e1; text-align: center; color: #64748b; font-size: 7.5px; }
     </style>
 </head>
@@ -69,8 +68,8 @@
             <tr>
                 <td class="muted">@dt($t->created_at, 'd/m/Y H:i')</td>
                 <td>{{ $t->customer?->name ?? '—' }}</td>
-                <td>{{ $typeLabels[$t->type] ?? $t->type }}</td>
-                <td class="text-right {{ $t->amount >= 0 ? 'pos' : 'neg' }}" style="font-weight:bold;">
+                <td>{{ $t->history_label }}</td>
+                <td class="text-right {{ $t->reversed_at ? 'void' : ($t->amount >= 0 ? 'pos' : 'neg') }}" style="font-weight:bold;">
                     {{ ($t->amount >= 0 ? '+' : '') . number_format((int) $t->amount, 0, ',', ' ') }}
                 </td>
                 <td class="text-right">{{ $fmt($t->balance_after) }}</td>

@@ -140,7 +140,7 @@ class SaverResource extends Resource
                     ->action(function (Customer $record, array $data) use ($currency) {
                         $tx = SavingsOps::deposit($record, (int) $data['amount'], $data['payment_method'] ?? 'cash', $data['notes'] ?? null);
                         Notification::make()->title('Dépôt enregistré')
-                            ->body($record->name . ' — nouveau solde : ' . number_format((int) $record->fresh()->savings_balance, 0, ',', ' ') . ' ' . $currency)
+                            ->body($record->name . ' — ' . SavingsOps::depositSummary($tx, $currency))
                             ->success()
                             ->actions([
                                 NotificationAction::make('receipt')

@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\CashSession;
 use App\Models\Customer;
 use App\Models\SavingsTransaction;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Correction d'un mouvement d'épargne par contre-passation.
@@ -35,69 +36,88 @@ class SavingsCorrection
      */
     public static function reverse(SavingsTransaction $tx, ?string $reason = null): SavingsTransaction
     {
-        $customer = Customer::withoutGlobalScopes()->findOrFail($tx->customer_id);
+        return DB::transaction(function () use ($tx, $reason) {
+            $customer = self::lock($tx);
+            self::ensureEnough($customer, -(int) $tx->amount);
 
-        $meta = [
-            'payment_method' => $tx->payment_method,
-            'reference' => 'ANNUL-' . $tx->id,
-            'notes' => 'Annulation du mouvement #' . $tx->id . ($reason ? ' — ' . $reason : ''),
-        ];
+            $adjustment = self::apply($customer, -(int) $tx->amount, $tx, [
+                'payment_method' => $tx->payment_method,
+                'reference' => 'ANNUL-' . $tx->id,
+                'notes' => 'Annulation du mouvement #' . $tx->id . ($reason ? ' — ' . $reason : ''),
+            ]);
 
-        $adjustment = self::apply($customer, -(int) $tx->amount, $tx, $meta);
+            self::markReversed($tx);
 
-        $tx->reversed_at = now();
-        $tx->saveQuietly();
-
-        return $adjustment;
+            return $adjustment;
+        });
     }
 
     /**
      * Corrige le montant : contre-passe l'original (marqué annulé) et recrée un
      * mouvement « vivant » au bon montant, en conservant l'auteur et la date
      * d'origine (pour une collecte juste). $newMagnitude est un montant positif.
+     *
+     * Tout ou rien : si la correction est refusée, le mouvement d'origine reste
+     * tel quel. Seul le solde final compte : un dépôt déjà dépensé peut être
+     * corrigé tant que le client ne passe pas sous zéro.
      */
     public static function correctAmount(SavingsTransaction $tx, int $newMagnitude, ?string $reason = null): SavingsTransaction
     {
-        $customer = Customer::withoutGlobalScopes()->findOrFail($tx->customer_id);
+        return DB::transaction(function () use ($tx, $newMagnitude, $reason) {
+            $customer = self::lock($tx);
 
-        $direction = (int) $tx->amount >= 0 ? 1 : -1;
-        $correctSigned = $direction * abs($newMagnitude);
+            $newMagnitude = abs($newMagnitude);
+            $correctSigned = $tx->type === 'withdrawal' ? -$newMagnitude : $newMagnitude;
 
-        if ($correctSigned === (int) $tx->amount) {
-            throw new \RuntimeException('Le montant corrigé est identique au montant actuel.');
-        }
+            if ($correctSigned === (int) $tx->amount) {
+                throw new \RuntimeException('Le montant corrigé est identique au montant actuel.');
+            }
 
-        // 1) Contre-passer l'original + le marquer annulé.
-        self::apply($customer, -(int) $tx->amount, $tx, [
-            'payment_method' => $tx->payment_method,
-            'reference' => 'CORR-' . $tx->id,
-            'notes' => 'Correction du mouvement #' . $tx->id . ' : '
-                . number_format(abs((int) $tx->amount), 0, ',', ' ') . ' → '
-                . number_format(abs($newMagnitude), 0, ',', ' ')
-                . ($reason ? ' — ' . $reason : ''),
-        ]);
-        $tx->reversed_at = now();
-        $tx->saveQuietly();
+            self::ensureEnough($customer, $correctSigned - (int) $tx->amount);
 
-        // 2) Recréer le mouvement au bon montant (type, auteur et date d'origine).
-        $session = $tx->payment_method === 'cash'
-            ? CashSession::getOpenSession($customer->company_id, auth()->id())
-            : null;
+            $reversal = fn () => self::apply($customer, -(int) $tx->amount, $tx, [
+                'payment_method' => $tx->payment_method,
+                'reference' => 'CORR-' . $tx->id,
+                'notes' => 'Correction du mouvement #' . $tx->id . ' : '
+                    . number_format(abs((int) $tx->amount), 0, ',', ' ') . ' → '
+                    . number_format($newMagnitude, 0, ',', ' ')
+                    . ($reason ? ' — ' . $reason : ''),
+            ]);
 
-        $replMeta = [
+            // L'écriture qui ajoute de l'argent passe toujours en premier : le
+            // solde ne descend pas sous zéro entre les deux.
+            if ($tx->type === 'withdrawal') {
+                $reversal();
+                $replacement = self::replace($customer, $tx, $newMagnitude);
+            } else {
+                $replacement = self::replace($customer, $tx, $newMagnitude);
+                $reversal();
+            }
+
+            self::markReversed($tx);
+
+            return $replacement;
+        });
+    }
+
+    /** Recrée le mouvement au bon montant : même type, même auteur, même date. */
+    protected static function replace(Customer $customer, SavingsTransaction $tx, int $amount): SavingsTransaction
+    {
+        $session = self::openSession($customer, $tx);
+
+        $meta = [
             'payment_method' => $tx->payment_method,
             'reference' => 'CORR-NEW-' . $tx->id,
             'notes' => 'Montant corrigé (réf. #' . $tx->id . ')',
         ];
         if ($session) {
-            $replMeta['cash_session_id'] = $session->id;
+            $meta['cash_session_id'] = $session->id;
         }
 
         $replacement = $tx->type === 'withdrawal'
-            ? $customer->withdraw(abs($newMagnitude), $replMeta)
-            : $customer->deposit(abs($newMagnitude), $replMeta);
+            ? $customer->withdraw($amount, $meta)
+            : $customer->deposit($amount, $meta);
 
-        // Conserver l'attribution et la période du mouvement d'origine.
         $replacement->created_at = $tx->created_at;
         $replacement->created_by = $tx->created_by;
         $replacement->saveQuietly();
@@ -108,14 +128,53 @@ class SavingsCorrection
     }
 
     /**
+     * Verrouille le client puis relit le mouvement : deux corrections envoyées
+     * en même temps ne peuvent pas s'appliquer deux fois.
+     */
+    protected static function lock(SavingsTransaction $tx): Customer
+    {
+        $customer = Customer::withoutGlobalScopes()->lockForUpdate()->findOrFail($tx->customer_id);
+        $tx->refresh();
+
+        if (! self::isCorrectable($tx)) {
+            throw new \RuntimeException('Ce mouvement a déjà été corrigé ou annulé.');
+        }
+
+        return $customer;
+    }
+
+    /** Refuse, avant d'écrire quoi que ce soit, une correction qui rendrait le solde négatif. */
+    protected static function ensureEnough(Customer $customer, int $change): void
+    {
+        $balance = (int) $customer->savings_balance;
+
+        if ($balance + $change < 0) {
+            throw new \RuntimeException('Solde d\'épargne insuffisant : il reste ' . number_format($balance, 0, ',', ' ')
+                . ' sur ce compte et il faudrait en enlever ' . number_format(-$change, 0, ',', ' ') . '. Rien n\'a été modifié.');
+        }
+    }
+
+    protected static function markReversed(SavingsTransaction $tx): void
+    {
+        $tx->reversed_at = now();
+        $tx->saveQuietly();
+    }
+
+    /** Caisse ouverte de l'utilisateur, si le mouvement était en espèces. */
+    protected static function openSession(Customer $customer, SavingsTransaction $tx): ?CashSession
+    {
+        return $tx->payment_method === 'cash'
+            ? CashSession::getOpenSession($customer->company_id, auth()->id())
+            : null;
+    }
+
+    /**
      * Applique l'ajustement : rattache la session de caisse ouverte si le
      * mouvement était en espèces, écrit l'ajustement et recalcule la session.
      */
     protected static function apply(Customer $customer, int $signedDelta, SavingsTransaction $tx, array $meta): SavingsTransaction
     {
-        $session = $tx->payment_method === 'cash'
-            ? CashSession::getOpenSession($customer->company_id, auth()->id())
-            : null;
+        $session = self::openSession($customer, $tx);
 
         if ($session) {
             $meta['cash_session_id'] = $session->id;

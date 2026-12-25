@@ -2,6 +2,7 @@
 
 namespace App\Filament\Concerns;
 
+use App\Filament\Forms\AccountFeeNotice;
 use App\Models\CashSession;
 use App\Models\Customer;
 use App\Support\Tontine;
@@ -124,7 +125,8 @@ trait HasTontineActions
             ->visible(fn () => Tontine::canCollect())
             ->modalHeading('Enregistrer un dépôt d\'épargne')
             ->form([
-                $this->tontineCustomerSelect(allowCreate: true),
+                $this->tontineCustomerSelect(allowCreate: true)->live(),
+                AccountFeeNotice::make($currency, fn (Forms\Get $get) => Customer::find($get('customer_id'))),
                 Forms\Components\TextInput::make('amount')->label('Montant')->numeric()->minValue(1)->required()->suffix($currency),
                 Forms\Components\Select::make('payment_method')->label('Mode')
                     ->options(['cash' => 'Espèces', 'card' => 'Carte', 'transfer' => 'Virement', 'mobile_money' => 'Mobile Money'])
@@ -135,7 +137,7 @@ trait HasTontineActions
                 $c = Customer::findOrFail($data['customer_id']);
                 $tx = \App\Support\SavingsOps::deposit($c, (int) $data['amount'], $data['payment_method'] ?? 'cash', $data['notes'] ?? null);
                 Notification::make()->title('Dépôt enregistré')
-                    ->body($c->name . ' — nouveau solde : ' . number_format((int) $c->fresh()->savings_balance, 0, ',', ' ') . ' ' . $currency)
+                    ->body($c->name . ' — ' . \App\Support\SavingsOps::depositSummary($tx, $currency))
                     ->success()
                     ->actions([
                         NotificationAction::make('receipt')

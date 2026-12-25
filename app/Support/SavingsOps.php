@@ -27,16 +27,12 @@ class SavingsOps
             $meta['cash_session_id'] = $session->id;
         }
 
-        // Premier dépôt ? (aucun dépôt antérieur pour ce client)
-        $isFirstDeposit = ! SavingsTransaction::withoutGlobalScopes()
-            ->where('customer_id', $customer->getKey())
-            ->where('type', 'deposit')
-            ->exists();
+        $fee = self::accountFeeDue($customer);
 
         $tx = $customer->deposit($amount, $meta);
 
-        if ($isFirstDeposit) {
-            self::chargeAccountFee($customer, $method, $session?->id);
+        if ($fee > 0) {
+            self::chargeAccountFee($customer, $fee, $method, $session?->id);
         }
 
         $session?->recalculate();
@@ -61,29 +57,43 @@ class SavingsOps
     }
 
     /**
-     * Frais de tenue de compte uniques, prélevés une seule fois (au 1er dépôt).
+     * Frais de tenue de compte à encaisser en plus du prochain dépôt : une seule
+     * fois, au tout premier dépôt du client. 0 si rien n'est dû.
      */
-    protected static function chargeAccountFee(Customer $customer, string $method, ?int $sessionId): void
+    public static function accountFeeDue(Customer $customer): int
     {
-        // Sécurité : jamais deux fois.
-        $alreadyCharged = SavingsTransaction::withoutGlobalScopes()
+        $alreadyStarted = SavingsTransaction::withoutGlobalScopes()
             ->where('customer_id', $customer->getKey())
-            ->where('type', 'fee')
+            ->whereIn('type', ['deposit', 'fee'])
             ->exists();
 
-        if ($alreadyCharged) {
-            return;
+        if ($alreadyStarted) {
+            return 0;
         }
 
-        $fee = (int) (Company::find($customer->company_id)?->tontine_fee ?? 2000);
+        return max(0, (int) (Company::find($customer->company_id)?->tontine_fee ?? 2000));
+    }
 
-        if ($fee <= 0) {
-            return;
-        }
+    /**
+     * Confirmation affichée après un dépôt : nouveau solde et, au premier dépôt,
+     * somme totale à recevoir du client.
+     */
+    public static function depositSummary(SavingsTransaction $deposit, string $currency): string
+    {
+        $fmt = fn (int $value) => number_format($value, 0, ',', ' ') . ' ' . $currency;
+        $fee = $deposit->accountFeePaid();
 
+        return 'Nouveau solde : ' . $fmt((int) $deposit->balance_after) . '.'
+            . ($fee > 0
+                ? ' À recevoir du client : ' . $fmt((int) $deposit->amount + $fee) . ', dont ' . $fmt($fee) . ' de frais de tenue de compte.'
+                : '');
+    }
+
+    protected static function chargeAccountFee(Customer $customer, int $fee, string $method, ?int $sessionId): void
+    {
         $meta = [
             'payment_method' => $method,
-            'notes' => 'Frais de tenue de compte unique',
+            'notes' => SavingsTransaction::FIRST_DEPOSIT_FEE_NOTE,
             'reference' => 'FEE-' . $customer->getKey(),
         ];
 

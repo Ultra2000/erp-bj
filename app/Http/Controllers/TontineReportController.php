@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Customer;
 use App\Models\SavingsTransaction;
 use App\Support\Reports;
+use App\Support\SavingsStatement;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
@@ -57,33 +58,9 @@ class TontineReportController extends Controller
             ? Carbon::parse($request->query('end'))->endOfDay()
             : now()->endOfDay();
 
-        // Solde d'ouverture = solde après le dernier mouvement avant la période.
-        $before = SavingsTransaction::withoutGlobalScopes()
-            ->where('customer_id', $cust->id)
-            ->where('created_at', '<', $start)
-            ->latest('id')
-            ->first();
-        $opening = $before ? (int) $before->balance_after : 0;
-
-        $movements = SavingsTransaction::withoutGlobalScopes()
-            ->where('customer_id', $cust->id)
-            ->whereBetween('created_at', [$start, $end])
-            ->with('createdBy:id,name')
-            ->orderBy('id')
-            ->get();
-
-        $closing = $movements->count() ? (int) $movements->last()->balance_after : $opening;
-        $sumType = fn (string $t) => (int) abs((int) $movements->where('type', $t)->sum('amount'));
-
-        $pdf = Pdf::loadView('reports.savings-statement', [
+        $pdf = Pdf::loadView('reports.savings-statement', SavingsStatement::build($cust, $start, $end) + [
             'company' => $company,
             'customer' => $cust,
-            'movements' => $movements,
-            'opening' => $opening,
-            'closing' => $closing,
-            'deposits' => $sumType('deposit'),
-            'withdrawals' => $sumType('withdrawal'),
-            'purchases' => $sumType('purchase') - $sumType('refund'), // net des avoirs
             'start' => $start,
             'end' => $end,
             'currency' => $company->currency ?? 'FCFA',
@@ -128,7 +105,8 @@ class TontineReportController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $sumType = fn (string $t) => (int) abs((int) $movements->where('type', $t)->sum('amount'));
+        // Un mouvement annulé reste dans la liste, mais ne compte pas.
+        $sumType = fn (string $t) => (int) abs((int) $movements->where('type', $t)->whereNull('reversed_at')->sum('amount'));
 
         $pdf = Pdf::loadView('reports.savings-movements', [
             'company' => $companyModel,

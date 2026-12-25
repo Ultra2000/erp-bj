@@ -55,7 +55,7 @@ class SavingsRelationManager extends RelationManager
                         'fee' => 'info',
                         default => 'gray',
                     })
-                    ->formatStateUsing(fn (string $state, SavingsTransaction $record) => (SavingsTransaction::TYPES[$state] ?? $state) . ($record->reversed_at ? ' (annulé)' : '')),
+                    ->formatStateUsing(fn (SavingsTransaction $record) => $record->history_label),
                 Tables\Columns\TextColumn::make('amount')
                     ->label('Montant')
                     ->alignEnd()
@@ -133,6 +133,7 @@ class SavingsRelationManager extends RelationManager
                     ->visible(fn () => Tontine::canManage())
                     ->modalHeading('Enregistrer un dépôt d\'épargne')
                     ->form([
+                        \App\Filament\Forms\AccountFeeNotice::make($currency, fn () => $customer),
                         Forms\Components\TextInput::make('amount')
                             ->label('Montant du dépôt')
                             ->numeric()->minValue(1)->required()
@@ -146,7 +147,7 @@ class SavingsRelationManager extends RelationManager
                     ->action(function (array $data) use ($customer, $currency) {
                         $tx = \App\Support\SavingsOps::deposit($customer, (int) $data['amount'], $data['payment_method'] ?? 'cash', $data['notes'] ?? null);
                         Notification::make()->title('Dépôt enregistré')
-                            ->body('Nouveau solde : ' . number_format((int) $customer->fresh()->savings_balance, 0, ',', ' ') . ' ' . $currency)
+                            ->body(\App\Support\SavingsOps::depositSummary($tx, $currency))
                             ->success()
                             ->actions([
                                 \Filament\Notifications\Actions\Action::make('receipt')
