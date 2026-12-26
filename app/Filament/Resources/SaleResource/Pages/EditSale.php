@@ -5,7 +5,11 @@ namespace App\Filament\Resources\SaleResource\Pages;
 use App\Filament\Resources\SaleResource;
 use App\Models\Sale;
 use Filament\Actions;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 
 class EditSale extends EditRecord
 {
@@ -53,7 +57,7 @@ class EditSale extends EditRecord
     /**
      * "items" n'est pas une colonne de la table sales : on le retire des
      * données enregistrées sur l'enregistrement (les lignes sont
-     * synchronisées séparément dans afterSave).
+     * synchronisées séparément dans syncItems).
      */
     protected function mutateFormDataBeforeSave(array $data): array
     {
@@ -63,18 +67,43 @@ class EditSale extends EditRecord
     }
 
     /**
-     * Synchroniser les lignes de vente depuis le Repeater, puis recalculer
-     * les totaux. Verrouillé pour les ventes déjà terminées (formulaire
-     * désactivé, articles non modifiables).
+     * Les articles et le total d'abord, « Terminée » ensuite : le stock sort au
+     * moment où le statut change, il doit donc trouver les bonnes quantités.
+     * Tout ou rien : si le stock manque, la vente reste comme avant.
      */
-    protected function afterSave(): void
+    protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        $sale = $this->record;
+        $completing = $record->status !== 'completed' && ($data['status'] ?? null) === 'completed';
 
-        if ($sale->status === 'completed') {
-            return;
+        try {
+            return DB::transaction(function () use ($record, $data, $completing) {
+                $record->update($completing ? Arr::except($data, 'status') : $data);
+
+                // Articles verrouillés une fois la vente terminée
+                if ($record->status !== 'completed') {
+                    $this->syncItems($record);
+                }
+                if ($completing) {
+                    $record->update(['status' => 'completed']);
+                }
+
+                return $record;
+            });
+        } catch (\Exception $e) {
+            if (! str_starts_with($e->getMessage(), 'Stock insuffisant')) {
+                throw $e;
+            }
+            $record->refresh();
+            Notification::make()->title('Stock insuffisant')->body("La vente n'a pas été modifiée. Vérifiez les quantités.")->danger()->send();
+            $this->halt();
         }
+    }
 
+    /**
+     * Synchroniser les lignes de vente depuis le Repeater, puis recalculer les totaux.
+     */
+    protected function syncItems(Sale $sale): void
+    {
         $items = $this->data['items'] ?? [];
         $isExport = filter_var($this->data['is_export'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
