@@ -137,7 +137,9 @@ class EditSale extends EditRecord
                     'retail_unit_price' => $item['retail_unit_price'] ?? null,
                     'total_price' => $item['total_price'],
                 ]);
-                $line->ttcTotal = $isExport || $sale->company?->emcef_enabled ? null : $totals->get($signature($item));
+                // Prix du devis : le client paie ce qui lui a été promis, même pour une autre quantité
+                $line->ttcTotal = $isExport || $sale->company?->emcef_enabled ? null : $totals->get($signature($item))
+                    ?? $sale->quoteLine((int) $item['product_id'], (float) $item['unit_price'], (float) ($item['vat_rate'] ?? 0))?->totalFor((float) $item['quantity']);
                 $line->save();
             }
         } finally {

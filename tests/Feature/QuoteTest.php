@@ -202,6 +202,25 @@ it('garde la remise du devis quand on modifie la vente', function () {
     expect((float) $sale->fresh()->total)->toBe(40000.0);
 });
 
+it('garde le prix du devis quand on change la quantité de la vente', function () {
+    // Riz négocié à 3 500 F, télé à 1 000 F TTC, huile au prix normal malgré un prix de gros
+    $oil = Product::create(['company_id' => $this->company->id, 'name' => 'Huile', 'price' => 1200, 'stock' => 50, 'unit' => 'bidon', 'vat_rate_sale' => 0, 'wholesale_price' => 1000, 'wholesale_price_ht' => 1000, 'min_wholesale_qty' => 10]);
+    $sale = ($this->quote)([
+        ($this->line)($this->rice, 3500, ['quantity' => 20]),
+        ($this->line)($this->tv, 847.46, ['quantity' => 3, 'vat_rate' => 18]),
+        ($this->line)($oil, 1200, ['quantity' => 2]),
+    ], ['status' => 'accepted'])->convertToSale();
+
+    $page = Livewire::test(EditSale::class, ['record' => $sale->id])->assertSee('75 400 XOF');
+    foreach (array_combine(array_keys($page->get('data.items')), [10, 5, 12]) as $key => $quantity) {
+        $page->set("data.items.{$key}.quantity", $quantity);
+    }
+    expect(collect($page->get('data.items'))->map(fn ($line) => (float) $line['unit_price'])->values()->all())->toBe([3500.0, 847.0, 1200.0]);
+    // 35 000 + 5 000 + 14 400, à l'écran comme sur la facture
+    $page->assertSee('54 400 XOF')->fillForm(['status' => 'completed'])->call('save')->assertHasNoFormErrors();
+    expect((float) $sale->fresh()->total)->toBe(54400.0);
+});
+
 it('demande un produit pour une ligne libre au lieu de planter', function () {
     $quote = ($this->quote)([($this->line)($this->rice, 4000), ($this->line)(null, 5000)], ['status' => 'accepted']);
     Livewire::test(ListQuotes::class)->callTableAction('convert', $quote)->assertNotified('Il manque un produit');

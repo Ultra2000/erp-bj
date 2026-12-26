@@ -226,7 +226,7 @@ class Quote extends Model
                     'product_id' => $item->product_id,
                     'quantity' => $item->quantity,
                     // La remise de ligne est comprise dans le prix : une vente n'en a pas
-                    'unit_price' => $item->quantity > 0 ? round($item->total_price_ht / $item->quantity) : 0,
+                    'unit_price' => $item->saleUnitPrice(),
                     'vat_rate' => $item->vat_rate,
                     'vat_category' => $item->vat_category,
                 ]);

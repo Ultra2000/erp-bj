@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Resources\SaleResource\Pages\CreateSale;
 use App\Filament\Resources\SaleResource\Pages\EditSale;
 use App\Models\Company;
 use App\Models\Customer;
@@ -73,4 +74,31 @@ it('laisse la vente comme avant si le stock ne suffit pas', function () {
     $sale = $this->sale->fresh();
     expect($sale->status)->toBe('pending')->and((float) $sale->total)->toBe(80000.0)->and((float) $sale->items()->sole()->quantity)->toBe(20.0)
         ->and(($this->stock)($this->rice))->toBe(50.0)->and(StockMovement::where('type', 'sale')->count())->toBe(0);
+});
+
+it('garde un prix tapé à la main, et suit le prix de gros pour un prix normal', function () {
+    $this->rice->update(['wholesale_price' => 3800, 'wholesale_price_ht' => 3800, 'min_wholesale_qty' => 30]);
+    $price = fn () => (float) $this->page->get("data.items.{$this->line}.unit_price");
+
+    $this->page->set("data.items.{$this->line}.quantity", 30);
+    expect($price())->toBe(3800.0);
+    $this->page->set("data.items.{$this->line}.quantity", 10);
+    expect($price())->toBe(4000.0);
+
+    $this->page->set("data.items.{$this->line}.unit_price", 3500)->set("data.items.{$this->line}.quantity", 40);
+    expect($price())->toBe(3500.0);
+    $this->page->assertSee('140 000 XOF')->call('save')->assertHasNoFormErrors();
+    expect((float) $this->sale->fresh()->total)->toBe(140000.0);
+});
+
+it('affiche sur une nouvelle vente le total qui sera enregistré, TVA et remise comprises', function () {
+    $lamp = Product::create(['company_id' => $this->company->id, 'name' => 'Lampe', 'price' => 2500, 'stock' => 20, 'unit' => 'pièce', 'vat_rate_sale' => 18]);
+    $page = Livewire::test(CreateSale::class)->fillForm(['customer_id' => $this->sale->customer_id, 'warehouse_id' => $this->warehouse->id, 'payment_method' => 'cash']);
+    $page->set('data.items', ['a' => ['product_id' => null, 'quantity' => 1]])->set('data.items.a.product_id', $lamp->id)->set('data.items.a.quantity', 3)
+        ->set('data.discount_amount_input', 850);
+
+    // 7 500 HT + 1 350 de TVA = 8 850, moins 850
+    $page->assertSee('6 780 XOF')->assertSee('1 220 XOF')->assertSee('8 000 XOF')->call('create')->assertHasNoFormErrors();
+    $sale = Sale::latest('id')->first();
+    expect([(int) $sale->total_ht, (int) $sale->total_vat, (int) $sale->total])->toBe([6780, 1220, 8000]);
 });

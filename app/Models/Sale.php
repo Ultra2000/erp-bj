@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Activitylog\LogOptions;
 
@@ -103,6 +104,20 @@ class Sale extends Model
             ->useLogName('sales')
             ->setDescriptionForEvent(fn(string $eventName) => "Vente {$eventName}")
             ->dontLogIfAttributesChangedOnly(['updated_at']);
+    }
+
+    /** Devis dont vient la vente. */
+    public function quote(): HasOne
+    {
+        return $this->hasOne(Quote::class, 'converted_sale_id');
+    }
+
+    /** Ligne du devis d'origine vendue à ce prix, s'il y en a une. */
+    public function quoteLine(int $productId, float $unitPrice, float $vatRate): ?QuoteItem
+    {
+        return $this->quote?->items->first(fn (QuoteItem $line) => (int) $line->product_id === $productId
+            && $line->saleUnitPrice() === round($unitPrice)
+            && (float) $line->vat_rate === $vatRate);
     }
 
     public function creditNotes(): HasMany

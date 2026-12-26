@@ -85,6 +85,59 @@ class SaleResource extends Resource
         return $query;
     }
 
+    /**
+     * Un prix tapé à la main ou venu du devis ne suit pas la quantité.
+     * Seul le prix normal de la fiche laisse la place au prix de gros, et inversement.
+     */
+    protected static function keepsPrice(Product $product, mixed $unitPrice, float $vatRate, ?Sale $record): bool
+    {
+        if ($unitPrice === null || $unitPrice === '') {
+            return false;
+        }
+        $automatic = [round($product->sale_price_ht)];
+        if ($product->hasWholesalePrice()) {
+            $automatic[] = round($product->wholesale_price_ht);
+        }
+
+        return ! in_array(round((float) $unitPrice), $automatic, true)
+            || $record?->quoteLine($product->id, (float) $unitPrice, $vatRate) !== null;
+    }
+
+    /** Total TTC d'une ligne dont le prix est gardé. */
+    protected static function lineTotal(Forms\Get $get, float $quantity, ?Sale $record): float
+    {
+        $vatRate = (float) ($get('vat_rate') ?? 0);
+        $ht = $quantity * (float) $get('unit_price');
+        $exact = $record?->company?->emcef_enabled || filter_var($get('../../is_export'), FILTER_VALIDATE_BOOLEAN)
+            ? null
+            : $record?->quoteLine((int) $get('product_id'), (float) $get('unit_price'), $vatRate)?->totalFor($quantity);
+
+        return ($exact ?? $ht + round($ht * $vatRate / 100, 2)) + round((float) ($get('tax_specific_amount') ?? 0) * $quantity, 2);
+    }
+
+    /** Totaux affichés, calculés sur le « Total TTC » des lignes comme à l'enregistrement. */
+    protected static function formTotals(Forms\Get $get): array
+    {
+        $ht = $vat = $tax = 0;
+        foreach ($get('items') ?? [] as $item) {
+            $lineTax = round((float) ($item['tax_specific_amount'] ?? 0) * (float) ($item['quantity'] ?? 0));
+            $net = (float) ($item['total_price'] ?? 0) - $lineTax;
+            $lineHt = round($net / (1 + (float) ($item['vat_rate'] ?? 0) / 100));
+            $ht += $lineHt;
+            $vat += round($net - $lineHt);
+            $tax += $lineTax;
+        }
+        $subtotal = $ht + $vat;
+        $rest = $subtotal > 0 ? 1 - (float) ($get('discount_amount_input') ?? 0) / $subtotal : 1;
+
+        return ['ht' => round($ht * $rest), 'vat' => round($vat * $rest), 'total' => round($subtotal * $rest + $tax)];
+    }
+
+    protected static function formMoney(float $amount): string
+    {
+        return number_format($amount, 0, ',', ' ') . ' ' . (Filament::getTenant()->currency ?? 'XOF');
+    }
+
     public static function form(Form $form): Form
     {
         $companyId = Filament::getTenant()?->id;
@@ -375,7 +428,7 @@ class SaleResource extends Resource
                                         return 999999;
                                     })
                                     ->live()
-                                    ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get) {
+                                    ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get, ?Sale $record) {
                                         $quantity = floatval($state);
                                         $productId = $get('product_id');
                                         $vatRate = $get('vat_rate') ?? 0;
@@ -383,6 +436,13 @@ class SaleResource extends Resource
                                         if ($quantity && $productId) {
                                             $product = Product::find($productId);
                                             if ($product) {
+                                                // Prix du devis ou prix tapé à la main : la quantité ne le change pas
+                                                if (static::keepsPrice($product, $get('unit_price'), (float) $vatRate, $record)) {
+                                                    $set('total_price', static::lineTotal($get, $quantity, $record));
+
+                                                    return;
+                                                }
+
                                                 // Vérifier si le prix de gros s'applique
                                                 $priceData = SaleItem::calculatePriceForQuantity($product, $quantity);
                                                 
@@ -522,70 +582,15 @@ class SaleResource extends Resource
                         Forms\Components\Hidden::make('discount_percent')->default(0)->live(),
                         Forms\Components\Placeholder::make('total_ht_display')
                             ->label('Total HT')
-                            ->content(function (Forms\Get $get) {
-                                $currency = Filament::getTenant()->currency ?? 'XOF';
-                                $items = $get('items') ?? [];
-                                $totalHt = 0;
-                                $totalVat = 0;
-                                foreach ($items as $item) {
-                                    $qty = floatval($item['quantity'] ?? 0);
-                                    $ht = floatval($item['unit_price'] ?? 0) * $qty;
-                                    $totalHt += $ht;
-                                    $totalVat += round($ht * floatval($item['vat_rate'] ?? 0) / 100);
-                                }
-                                if ($totalHt <= 0) return '-';
-                                $discountAmount = floatval($get('discount_amount_input') ?? 0);
-                                $subtotal = $totalHt + $totalVat;
-                                if ($subtotal > 0 && $discountAmount > 0) {
-                                    $totalHt = round($totalHt - $discountAmount * $totalHt / $subtotal);
-                                }
-                                return number_format($totalHt, 0, ',', ' ') . ' ' . $currency;
-                            }),
+                            ->content(fn (Forms\Get $get) => ($totals = static::formTotals($get))['ht'] > 0 ? static::formMoney($totals['ht']) : '-'),
                         Forms\Components\Placeholder::make('total_vat_display')
                             ->label('Total TVA')
-                            ->content(function (Forms\Get $get) {
-                                $currency = Filament::getTenant()->currency ?? 'XOF';
-                                $items = $get('items') ?? [];
-                                $totalHt = 0;
-                                $totalVat = 0;
-                                foreach ($items as $item) {
-                                    $qty = floatval($item['quantity'] ?? 0);
-                                    $ht = floatval($item['unit_price'] ?? 0) * $qty;
-                                    $totalHt += $ht;
-                                    $totalVat += round($ht * floatval($item['vat_rate'] ?? 0) / 100);
-                                }
-                                if ($totalVat <= 0) return '-';
-                                $discountAmount = floatval($get('discount_amount_input') ?? 0);
-                                $subtotal = $totalHt + $totalVat;
-                                if ($subtotal > 0 && $discountAmount > 0) {
-                                    $totalVat = round($totalVat - $discountAmount * $totalVat / $subtotal);
-                                }
-                                return number_format($totalVat, 0, ',', ' ') . ' ' . $currency;
-                            }),
+                            ->content(fn (Forms\Get $get) => ($totals = static::formTotals($get))['vat'] > 0 ? static::formMoney($totals['vat']) : '-'),
                         Forms\Components\Placeholder::make('total_ttc_display')
                             ->label('Total TTC')
-                            ->content(function (Forms\Get $get) {
-                                $currency = Filament::getTenant()->currency ?? 'XOF';
-                                $items = $get('items') ?? [];
-                                $totalHt = 0;
-                                $totalVat = 0;
-                                $totalTaxSpecific = 0;
-                                foreach ($items as $item) {
-                                    $qty = floatval($item['quantity'] ?? 0);
-                                    $ht = floatval($item['unit_price'] ?? 0) * $qty;
-                                    $totalHt += $ht;
-                                    $totalVat += round($ht * floatval($item['vat_rate'] ?? 0) / 100);
-                                    $taxSpec = floatval($item['tax_specific_amount'] ?? 0);
-                                    if ($taxSpec > 0) $totalTaxSpecific += round($taxSpec * $qty);
-                                }
-                                $subtotal = $totalHt + $totalVat;
-                                if ($subtotal <= 0) return '-';
-                                $discountAmount = floatval($get('discount_amount_input') ?? 0);
-                                $ttc = round($subtotal - $discountAmount + $totalTaxSpecific);
-                                return new \Illuminate\Support\HtmlString(
-                                    '<span style="font-weight: 700; font-size: 1.1em;">' . number_format($ttc, 0, ',', ' ') . ' ' . $currency . '</span>'
-                                );
-                            }),
+                            ->content(fn (Forms\Get $get) => ($totals = static::formTotals($get))['ht'] > 0
+                                ? new \Illuminate\Support\HtmlString('<span style="font-weight: 700; font-size: 1.1em;">' . static::formMoney($totals['total']) . '</span>')
+                                : '-'),
                         Forms\Components\Hidden::make('total')->default(0),
                     ])->columns(5),
 

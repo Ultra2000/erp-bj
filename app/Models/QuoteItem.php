@@ -106,6 +106,18 @@ class QuoteItem extends Model
         };
     }
 
+    /** Prix unitaire HT repris sur la vente, remise de ligne comprise. */
+    public function saleUnitPrice(): float
+    {
+        return $this->quantity > 0 ? round($this->total_price_ht / $this->quantity) : 0;
+    }
+
+    /** Total TTC promis au client, pour une autre quantité au même prix. */
+    public function totalFor(float $quantity): float
+    {
+        return static::amounts($quantity, (float) $this->unit_price, (float) $this->vat_rate, (float) $this->discount_percent)['total'];
+    }
+
     public function quote(): BelongsTo
     {
         return $this->belongsTo(Quote::class);
