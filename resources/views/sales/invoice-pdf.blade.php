@@ -413,6 +413,10 @@
 
     // Appliquer la remise sur HT + TVA (la taxe spécifique n'est pas remisée)
     $discountMultiplier = 1 - (($sale->discount_percent ?? 0) / 100);
+    foreach ($vatBreakdown as $key => $amounts) {
+        $vatBreakdown[$key]['base_ht'] = round($amounts['base_ht'] * $discountMultiplier, 2);
+        $vatBreakdown[$key]['vat_amount'] = round($amounts['vat_amount'] * $discountMultiplier, 2);
+    }
     $totalHt = round($rawTotalHt * $discountMultiplier, 2);
     $totalVat = round($rawTotalVat * $discountMultiplier, 2);
     // Total TTC = HT + TVA (après remise) + taxe spécifique
@@ -537,7 +541,7 @@
                     <div class="info-card-title">Détails</div>
                     <div class="info-card-name">Informations de paiement</div>
                     <div class="info-card-text">
-                        Mode: {{ ucfirst($sale->payment_method ?? 'Non spécifié') }}<br>
+                        Mode: {{ \App\Models\Sale::paymentMethodLabel($sale->payment_method) }}<br>
                         Référence: {{ $sale->reference ?? $sale->invoice_number }}<br>
                         @if($sale->warehouse)Entrepôt: {{ $sale->warehouse->name }}@endif
                     </div>
@@ -588,15 +592,15 @@
             <td class="spacer"></td>
             <td class="totals">
                 <div class="totals-card">
+                    @if($discountAmount > 0)
                     <div class="totals-row">
                         <table class="totals-row-table">
                             <tr>
-                                <td class="totals-label">Total HT</td>
-                                <td class="totals-value">{{ number_format($totalHt, 2, ',', ' ') }} {{ $currency }}</td>
+                                <td class="totals-label">Total avant remise</td>
+                                <td class="totals-value">{{ number_format($totalAvantRemise, 2, ',', ' ') }} {{ $currency }}</td>
                             </tr>
                         </table>
                     </div>
-                    @if($discountAmount > 0)
                     <div class="totals-row">
                         <table class="totals-row-table">
                             <tr>
@@ -606,6 +610,14 @@
                         </table>
                     </div>
                     @endif
+                    <div class="totals-row">
+                        <table class="totals-row-table">
+                            <tr>
+                                <td class="totals-label">Total HT</td>
+                                <td class="totals-value">{{ number_format($totalHt, 2, ',', ' ') }} {{ $currency }}</td>
+                            </tr>
+                        </table>
+                    </div>
                     @if($hasMixedRates)
                         @foreach($vatBreakdown as $key => $amounts)
                         @php $taxLabel = ($amounts['group'] ?? '') === 'E' ? 'TPS' : 'TVA'; @endphp

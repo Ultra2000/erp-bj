@@ -260,8 +260,8 @@
                         {{ $settings->address }}<br>
                         @if($settings->phone) Tél: {{ $settings->phone }}<br> @endif
                         @if($settings->email) {{ $settings->email }}<br> @endif
-                        @if($settings->registration_number) SIRET: {{ $settings->registration_number }}<br> @endif
-                        @if($settings->tax_number) N° TVA: {{ $settings->tax_number }} @endif
+                        @if($settings->registration_number) {{ $settings->getTaxIdLabel() }} : {{ $settings->registration_number }}<br> @endif
+                        @if($settings->tax_number) N° Fiscal : {{ $settings->tax_number }} @endif
                     @endif
                 </div>
             </div>
@@ -283,16 +283,10 @@
                         </tr>
                     </table>
                 </div>
-                <span class="status-badge status-{{ $quote->status }}">
-                    @switch($quote->status)
-                        @case('draft') Brouillon @break
-                        @case('sent') Envoyé @break
-                        @case('accepted') Accepté @break
-                        @case('rejected') Refusé @break
-                        @case('expired') Expiré @break
-                        @case('converted') Converti @break
-                    @endswitch
-                </span>
+                {{-- Seule la réponse compte pour le client : « Brouillon » ou « Converti » ne le regardent pas --}}
+                @if(in_array($quote->shown_status, ['accepted', 'rejected', 'expired'], true))
+                <span class="status-badge status-{{ $quote->shown_status }}">{{ $quote->isExpired() ? 'Expiré' : $quote->status_label }}</span>
+                @endif
             </div>
         </div>
 
@@ -300,7 +294,8 @@
         <div class="addresses">
             <div class="address-box">
                 <div class="address-title">Client</div>
-                <strong>{{ $quote->customer->name }}</strong><br>
+                <strong>{{ $quote->customer?->name ?? 'Client non précisé' }}</strong><br>
+                @if($quote->customer)
                 @if($quote->customer->address)
                     {{ $quote->customer->address }}<br>
                 @endif
@@ -312,6 +307,7 @@
                 @endif
                 @if($quote->customer->printable_email)
                     {{ $quote->customer->printable_email }}
+                @endif
                 @endif
             </div>
         </div>
@@ -332,20 +328,20 @@
                 <tr>
                     <td>
                         <div class="product-name">{{ $item->product->name ?? $item->description }}</div>
-                        @if($item->description && $item->product)
+                        @if($item->product && $item->description && $item->description !== $item->product->name)
                             <div class="product-desc">{{ $item->description }}</div>
                         @endif
                     </td>
-                    <td class="text-center">{{ number_format($item->quantity, 2, ',', ' ') }}</td>
-                    <td class="text-right">{{ number_format($item->unit_price, 2, ',', ' ') }} FCFA</td>
+                    <td class="text-center">{{ rtrim(rtrim(number_format($item->quantity, 2, ',', ' '), '0'), ',') }}</td>
+                    <td class="text-right">{{ $quote->money($item->unit_price) }}</td>
                     <td class="text-center">
                         @if($item->discount_percent > 0)
-                            {{ number_format($item->discount_percent, 0) }}%
+                            {{ rtrim(rtrim(number_format($item->discount_percent, 2, ',', ' '), '0'), ',') }} %
                         @else
                             -
                         @endif
                     </td>
-                    <td class="text-right">{{ number_format($item->total_price_ht, 2, ',', ' ') }} FCFA</td>
+                    <td class="text-right">{{ $quote->money($item->total_price_ht) }}</td>
                 </tr>
                 @endforeach
             </tbody>
@@ -357,14 +353,15 @@
         @endphp
         <div class="totals">
             <table>
-                <tr>
-                    <td class="label">Sous-total HT</td>
-                    <td class="value">{{ number_format($quote->subtotal, 2, ',', ' ') }} FCFA</td>
-                </tr>
+                {{-- La remise baisse HT et TVA ensemble : chaque ligne s'additionne jusqu'au total --}}
                 @if($quote->discount_amount > 0)
                 <tr>
+                    <td class="label">Total avant remise</td>
+                    <td class="value">{{ $quote->money($quote->total + $quote->discount_amount) }}</td>
+                </tr>
+                <tr>
                     <td class="label">Remise</td>
-                    <td class="value">-{{ number_format($quote->discount_amount, 2, ',', ' ') }} FCFA</td>
+                    <td class="value">- {{ $quote->money($quote->discount_amount) }}</td>
                 </tr>
                 @endif
                 @if($isVatFranchise)
@@ -372,25 +369,20 @@
                     <td class="label">TVA</td>
                     <td class="value" style="color: #999;">Non applicable</td>
                 </tr>
-                <tr class="total-row">
-                    <td>TOTAL NET</td>
-                    <td class="value">{{ number_format($quote->subtotal - ($quote->discount_amount ?? 0), 2, ',', ' ') }} FCFA</td>
-                </tr>
                 @else
-                @php
-                    $effectiveVatRate = ($quote->total_ht ?? 0) > 0
-                        ? round((($quote->total_vat ?? $quote->tax_amount) / $quote->total_ht) * 100)
-                        : null;
-                @endphp
                 <tr>
-                    <td class="label">TVA{{ $effectiveVatRate !== null ? ' (' . $effectiveVatRate . '%)' : '' }}</td>
-                    <td class="value">{{ number_format($quote->tax_amount, 2, ',', ' ') }} FCFA</td>
+                    <td class="label">Total HT</td>
+                    <td class="value">{{ $quote->money($quote->total_ht) }}</td>
                 </tr>
-                <tr class="total-row">
-                    <td>TOTAL TTC</td>
-                    <td class="value">{{ number_format($quote->total, 2, ',', ' ') }} FCFA</td>
+                <tr>
+                    <td class="label">TVA</td>
+                    <td class="value">{{ $quote->money($quote->total_vat) }}</td>
                 </tr>
                 @endif
+                <tr class="total-row">
+                    <td>{{ $isVatFranchise ? 'TOTAL NET' : 'TOTAL TTC' }}</td>
+                    <td class="value">{{ $quote->money($quote->total) }}</td>
+                </tr>
             </table>
         </div>
 
@@ -417,14 +409,6 @@
         </div>
         @endif
 
-        <!-- Notes -->
-        @if($quote->notes)
-        <div class="notes">
-            <div class="notes-title">Notes</div>
-            <div class="notes-text">{{ $quote->notes }}</div>
-        </div>
-        @endif
-
         <!-- Signature Section -->
         <div class="signature-section">
             <div class="signature-box">
@@ -440,8 +424,8 @@
         <!-- Footer -->
         <div class="footer">
             {{ $settings->name ?? '' }} - 
-            @if($settings && $settings->registration_number) SIRET: {{ $settings->registration_number }} - @endif
-            @if($settings && $settings->tax_number) TVA: {{ $settings->tax_number }} - @endif
+            @if($settings && $settings->registration_number) {{ $settings->getTaxIdLabel() }} : {{ $settings->registration_number }} - @endif
+            @if($settings && $settings->tax_number) N° Fiscal : {{ $settings->tax_number }} - @endif
             <br>
             Document généré le @dt(now())
         </div>

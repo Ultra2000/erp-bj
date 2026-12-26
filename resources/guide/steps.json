@@ -613,39 +613,39 @@
   {
    "image": "devis-05.webp",
    "width": 1175,
-   "height": 381,
+   "height": 435,
    "title": "Télécharger le devis",
-   "text": "Ouvrez le menu « ⋮ » au bout de la ligne, puis cliquez sur « PDF » pour obtenir le document à remettre au client."
+   "text": "Ouvrez le menu « ⋮ » au bout de la ligne, puis cliquez sur « PDF » pour obtenir le document à imprimer."
   },
   {
    "image": "devis-06.webp",
    "width": 1175,
-   "height": 431,
-   "title": "Ou partager un lien",
-   "text": "Dans le même menu, « Copier le lien client » donne une adresse web que le client peut ouvrir sur son téléphone, par exemple depuis WhatsApp."
+   "height": 435,
+   "title": "Envoyer le devis au client",
+   "text": "Dans le même menu, cliquez sur « Envoyer le lien au client »."
   },
   {
    "image": "devis-07.webp",
-   "width": 1175,
-   "height": 435,
-   "title": "Noter que le devis est envoyé",
-   "text": "Une fois le devis remis, cliquez sur « Modifier », passez le statut à « Envoyé », puis enregistrez."
+   "width": 639,
+   "height": 471,
+   "title": "Par WhatsApp ou avec le lien",
+   "text": "« Envoyer par WhatsApp » (1) prépare le message, avec le prix et le lien. « Copier le lien » (2) sert pour un SMS ou un e-mail. Le devis passe tout seul à « Envoyé »."
   }
  ],
  "devis_vente": [
   {
    "image": "devis_vente-01.webp",
    "width": 1175,
-   "height": 431,
+   "height": 435,
    "title": "Le client est d’accord",
-   "text": "Ouvrez le menu « ⋮ » du devis et cliquez sur « Accepter ». S’il refuse, utilisez « Refuser »."
+   "text": "Si le client a touché « Accepter » sur son téléphone, c’est déjà fait : un chiffre vert apparaît à côté de « Devis ». Sinon, ouvrez le menu « ⋮ » et cliquez sur « Accepter », ou sur « Refuser »."
   },
   {
    "image": "devis_vente-02.webp",
    "width": 1175,
    "height": 392,
    "title": "Convertir en vente",
-   "text": "Dans le même menu, cliquez sur « Convertir en vente » : les articles et les prix sont repris, sans ressaisie."
+   "text": "Dans le même menu, cliquez sur « Convertir en vente » : les articles, les prix et la remise sont repris, sans ressaisie."
   },
   {
    "image": "devis_vente-03.webp",
@@ -671,7 +671,7 @@
   {
    "image": "devis_vente-06.webp",
    "width": 1175,
-   "height": 394,
+   "height": 333,
    "title": "Retrouver la vente",
    "text": "La nouvelle vente figure dans la liste. Il reste à l’encaisser et à télécharger la facture."
   }

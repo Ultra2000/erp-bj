@@ -4,41 +4,21 @@ namespace App\Http\Controllers;
 
 use App\Models\Quote;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Notification;
-use Filament\Notifications\Notification as FilamentNotification;
 
 class PublicQuoteController extends Controller
 {
     public function show(string $token)
     {
-        $quote = Quote::with(['customer', 'items.product', 'user'])
-            ->where('public_token', $token)
-            ->firstOrFail();
-
-        // Vérifier si expiré
-        if ($quote->expires_at && $quote->expires_at->isPast() && $quote->status === 'sent') {
-            $quote->update(['status' => 'expired']);
-        }
-
-        return view('public.quote', compact('quote'));
+        return view('public.quote', ['quote' => $this->find($token)->load(['customer', 'items.product', 'company'])]);
     }
 
     public function accept(string $token)
     {
-        $quote = Quote::where('public_token', $token)
-            ->where('status', 'sent')
-            ->firstOrFail();
+        return $this->answer($token, function (Quote $quote) {
+            $quote->accept();
 
-        if ($quote->expires_at && $quote->expires_at->isPast()) {
-            return back()->with('error', 'Ce devis a expiré.');
-        }
-
-        $quote->accept();
-
-        // Notifier l'utilisateur de l'entreprise
-        $this->notifyCompanyUsers($quote, 'accepté');
-
-        return back()->with('success', 'Devis accepté avec succès ! Vous recevrez bientôt la confirmation.');
+            return 'Merci ! Votre accord est enregistré. ' . $quote->company->name . ' va vous recontacter.';
+        });
     }
 
     public function reject(Request $request, string $token)
@@ -47,34 +27,28 @@ class PublicQuoteController extends Controller
             'reason' => 'nullable|string|max:1000',
         ]);
 
-        $quote = Quote::where('public_token', $token)
-            ->where('status', 'sent')
-            ->firstOrFail();
+        return $this->answer($token, function (Quote $quote) use ($request) {
+            $quote->reject($request->input('reason'));
 
-        $quote->reject($request->input('reason'));
-
-        // Notifier l'utilisateur de l'entreprise
-        $this->notifyCompanyUsers($quote, 'refusé', $request->input('reason'));
-
-        return back()->with('success', 'Merci de votre retour. Nous prenons note de votre refus.');
+            return 'Merci de votre retour. Nous prenons note de votre refus.';
+        });
     }
 
-    protected function notifyCompanyUsers(Quote $quote, string $action, ?string $reason = null)
+    /** Une seule réponse possible, tant que le devis est envoyé et encore valable. */
+    protected function answer(string $token, \Closure $record)
     {
-        $users = \App\Models\User::where('company_id', $quote->company_id)->get();
-        
-        $message = "Le devis {$quote->quote_number} a été {$action} par le client.";
-        if ($reason) {
-            $message .= " Motif: {$reason}";
-        }
+        $quote = $this->find($token);
+        $back = redirect()->route('public.quote.show', $token);
 
-        foreach ($users as $user) {
-            FilamentNotification::make()
-                ->title("Devis {$action}")
-                ->body($message)
-                ->icon($action === 'accepté' ? 'heroicon-o-check-circle' : 'heroicon-o-x-circle')
-                ->iconColor($action === 'accepté' ? 'success' : 'danger')
-                ->sendToDatabase($user);
-        }
+        return match ($quote->shown_status) {
+            'sent' => $back->with('success', $record($quote)),
+            'expired' => $back->with('error', 'Ce devis a expiré.'),
+            default => $back->with('error', 'Ce devis n’attend plus de réponse.'),
+        };
+    }
+
+    protected function find(string $token): Quote
+    {
+        return Quote::withoutGlobalScopes()->where('public_token', $token)->firstOrFail();
     }
 }

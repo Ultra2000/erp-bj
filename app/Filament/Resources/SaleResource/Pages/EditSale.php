@@ -44,6 +44,8 @@ class EditSale extends EditRecord
             'retail_unit_price' => $item->retail_unit_price,
             'total_price' => $item->total_price,
         ])->toArray();
+        // La remise est enregistrée en % : sans ce montant, l'écran affiche le total avant remise
+        $data['discount_amount_input'] = round($this->record->items->sum('total_price') * (float) $this->record->discount_percent / 100);
 
         return $data;
     }
@@ -80,6 +82,12 @@ class EditSale extends EditRecord
         Sale::$skipRecalculationForIds[] = $sale->id;
 
         try {
+            // Une ligne que personne n'a modifiée garde son total exact (prix TTC, devis converti)
+            $signature = fn (array $line) => implode('|', [(int) $line['product_id'], (float) $line['quantity'], (float) $line['unit_price'], (float) ($line['vat_rate'] ?? 0)]);
+            $totals = $sale->items()->get()->mapWithKeys(fn ($line) => [
+                $signature($line->toArray()) => (float) $line->total_price - (float) $line->tax_specific_total,
+            ]);
+
             // Remplacer les lignes (suppression via query builder = pas d'événements
             // stock ; sans effet sur le stock pour une vente non terminée).
             $sale->items()->delete();
@@ -88,7 +96,7 @@ class EditSale extends EditRecord
                 if (empty($item['product_id'])) {
                     continue;
                 }
-                $sale->items()->create([
+                $line = $sale->items()->make([
                     'product_id' => $item['product_id'],
                     'quantity' => $item['quantity'],
                     'unit_price' => $item['unit_price'],
@@ -100,6 +108,8 @@ class EditSale extends EditRecord
                     'retail_unit_price' => $item['retail_unit_price'] ?? null,
                     'total_price' => $item['total_price'],
                 ]);
+                $line->ttcTotal = $isExport || $sale->company?->emcef_enabled ? null : $totals->get($signature($item));
+                $line->save();
             }
         } finally {
             Sale::$skipRecalculationForIds = array_diff(
@@ -109,6 +119,12 @@ class EditSale extends EditRecord
 
         // Un seul recalcul après toutes les lignes
         $sale->refresh();
+        // La remise affichée est en francs : elle ne bouge pas quand les articles changent
+        $discount = (float) ($this->data['discount_amount_input'] ?? 0);
+        $subtotal = (float) $sale->items()->sum('total_price_ht') + (float) $sale->items()->sum('vat_amount');
+        if ($subtotal > 0 && round($subtotal * $sale->discount_percent / 100) != $discount) {
+            $sale->discount_percent = min(100, round($discount / $subtotal * 100, 6));
+        }
         $sale->calculateTotal();
 
         // Réappliquer l'AIB depuis les données du formulaire

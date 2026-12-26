@@ -5,9 +5,12 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\QuoteResource\Pages;
 use App\Filament\Resources\QuoteResource\RelationManagers;
 use App\Filament\Traits\RestrictedForCashier;
+use App\Models\AccountingSetting;
 use App\Models\Quote;
+use App\Models\QuoteItem;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Services\PosService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -15,6 +18,7 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class QuoteResource extends Resource
 {
@@ -39,13 +43,66 @@ class QuoteResource extends Resource
         return $user && ($user->isAdmin() || $user->hasPermission('quotes.view'));
     }
 
-    /**
-     * Helper pour calculer le total d'une ligne
-     */
-    protected static function calculateLineTotal(Forms\Get $get, Forms\Set $set): void
+    /** Un devis devenu une vente ne se modifie plus, sauf si cette vente a été supprimée. */
+    public static function canEdit(Model $record): bool
     {
-        // Cette méthode est appelée pour recalculer les totaux affichés
-        // Les calculs réels sont faits dans les Placeholders
+        return ! $record->isLocked() && static::userHasPermission('edit');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return ! $record->isLocked() && static::userHasPermission('delete');
+    }
+
+    /** Envoyer un devis ou noter la réponse du client : ceux qui créent ou modifient les devis. */
+    public static function canFollowUp(): bool
+    {
+        return static::canCreate() || (bool) auth()->user()?->hasPermission('quotes.edit');
+    }
+
+    /** Compteur du menu : devis acceptés qui attendent leur facture. */
+    public static function getNavigationBadge(): ?string
+    {
+        $count = static::getEloquentQuery()->where('status', 'accepted')->count();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'success';
+    }
+
+    public static function getNavigationBadgeTooltip(): ?string
+    {
+        return 'Devis acceptés, à transformer en vente';
+    }
+
+    /** Montants d'une ligne du formulaire, avec le même calcul qu'à l'enregistrement. */
+    protected static function lineAmounts(array $line): array
+    {
+        $company = Filament::getTenant();
+
+        return QuoteItem::amounts(
+            (float) ($line['quantity'] ?? 0),
+            (float) ($line['unit_price'] ?? 0),
+            AccountingSetting::isVatFranchise($company->id) ? 0 : (float) ($line['vat_rate'] ?? 0),
+            (float) ($line['discount_percent'] ?? 0),
+            (bool) $company->emcef_enabled,
+        );
+    }
+
+    /** Total des lignes du formulaire, avant remise globale. */
+    protected static function formTotals(array $items): array
+    {
+        $lines = collect($items)->map(fn (array $line) => static::lineAmounts($line));
+
+        return ['ht' => $lines->sum('ht'), 'total' => $lines->sum('total')];
+    }
+
+    protected static function money(mixed $amount): string
+    {
+        return (new Quote)->setRelation('company', Filament::getTenant())->money($amount);
     }
 
     public static function form(Form $form): Form
@@ -78,6 +135,7 @@ class QuoteResource extends Resource
                                     ->relationship('customer', 'name')
                                     ->searchable()
                                     ->preload()
+                                    ->required()
                                     ->createOptionForm([
                                         \App\Filament\Resources\CustomerResource::nameInput('Nom'),
                                         Forms\Components\TextInput::make('email')
@@ -87,14 +145,15 @@ class QuoteResource extends Resource
                                     ]),
                                 Forms\Components\Select::make('status')
                                     ->label('Statut')
-                                    ->options([
+                                    // « Converti » ne se choisit pas : il vient de « Convertir en vente »
+                                    ->options(fn (?Quote $record) => array_filter([
                                         'draft' => 'Brouillon',
                                         'sent' => 'Envoyé',
                                         'accepted' => 'Accepté',
                                         'rejected' => 'Refusé',
                                         'expired' => 'Expiré',
-                                        'converted' => 'Converti',
-                                    ])
+                                        'converted' => $record?->status === 'converted' ? 'Converti' : null,
+                                    ]))
                                     ->default('draft')
                                     ->required(),
                             ]),
@@ -117,17 +176,23 @@ class QuoteResource extends Resource
                                         if ($state) {
                                             $product = Product::find($state);
                                             if ($product) {
-                                                $set('unit_price', $product->price);
+                                                $price = PosService::unitPrice($product, Filament::getTenant());
+                                                // Prix de la fiche TTC : le HT garde ses centimes pour retomber sur le même TTC
+                                                $set('unit_price', $price['keeps_ttc']
+                                                    ? round($price['selling_price'] / (1 + $price['vat_rate'] / 100), 2)
+                                                    : $price['unit_price']);
                                                 $set('description', $product->name);
-                                                $set('vat_rate', (float) ($product->vat_rate_sale ?? 20));
+                                                $set('vat_rate', $price['vat_rate']);
                                                 $set('vat_category', $product->vat_category ?? 'S');
                                             }
                                         }
                                     })
-                                    ->columnSpan(2),
+                                    ->columnSpan(6),
                                 Forms\Components\TextInput::make('description')
                                     ->label('Description')
-                                    ->columnSpan(2),
+                                    ->requiredWithout('product_id')
+                                    ->validationMessages(['required_without' => 'Choisissez un produit ou écrivez une description.'])
+                                    ->columnSpan(6),
                                 Forms\Components\TextInput::make('quantity')
                                     ->label('Qté')
                                     ->numeric()
@@ -135,72 +200,54 @@ class QuoteResource extends Resource
                                     ->required()
                                     ->minValue(0.01)
                                     ->live(onBlur: true)
-                                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                                        self::calculateLineTotal($get, $set);
-                                    })
-                                    ->columnSpan(1),
+                                    ->columnSpan(2),
                                 Forms\Components\TextInput::make('unit_price')
                                     ->label('P.U. HT')
                                     ->numeric()
+                                    ->minValue(0)
                                     ->required()
-                                    ->prefix(fn () => Filament::getTenant()->currency ?? 'FCFA')
                                     ->live(onBlur: true)
-                                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                                        self::calculateLineTotal($get, $set);
-                                    })
-                                    ->columnSpan(1),
+                                    ->columnSpan(2),
                                 Forms\Components\Select::make('vat_rate')
                                     ->label('TVA')
                                     ->options(fn (Forms\Get $get) => Product::getCommonVatRates($get('vat_rate')))
                                     ->formatStateUsing(fn ($state) => (float) $state)
-                                    ->default(20.00)
+                                    ->default(0.00)
+                                    ->selectablePlaceholder(false)
                                     ->live()
-                                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                                        self::calculateLineTotal($get, $set);
-                                    })
-                                    ->columnSpan(1),
+                                    ->columnSpan(2),
                                 Forms\Components\TextInput::make('discount_percent')
                                     ->label('Rem. %')
                                     ->numeric()
+                                    ->minValue(0)
+                                    ->maxValue(100)
                                     ->default(0)
-                                    ->suffix('%')
                                     ->live(onBlur: true)
-                                    ->afterStateUpdated(function ($state, Forms\Get $get, Forms\Set $set) {
-                                        self::calculateLineTotal($get, $set);
-                                    })
-                                    ->columnSpan(1),
+                                    ->columnSpan(2),
                                 Forms\Components\Hidden::make('vat_category')
                                     ->default('S'),
                                 Forms\Components\Placeholder::make('line_total_ht')
                                     ->label('Total HT')
-                                    ->content(function (Forms\Get $get) {
-                                        $qty = floatval($get('quantity') ?? 0);
-                                        $price = floatval($get('unit_price') ?? 0);
-                                        $discount = floatval($get('discount_percent') ?? 0);
-                                        $subtotal = $qty * $price;
-                                        $total = $subtotal - ($subtotal * $discount / 100);
-                                        $currency = Filament::getTenant()->currency ?? 'FCFA';
-                                        return number_format($total, 2, ',', ' ') . ' ' . $currency;
-                                    })
-                                    ->columnSpan(1),
+                                    ->content(fn (Forms\Get $get) => static::money(static::lineAmounts([
+                                        'quantity' => $get('quantity'),
+                                        'unit_price' => $get('unit_price'),
+                                        'vat_rate' => $get('vat_rate'),
+                                        'discount_percent' => $get('discount_percent'),
+                                    ])['ht']))
+                                    ->columnSpan(2),
                                 Forms\Components\Placeholder::make('line_total_ttc')
                                     ->label('Total TTC')
-                                    ->content(function (Forms\Get $get) {
-                                        $qty = floatval($get('quantity') ?? 0);
-                                        $price = floatval($get('unit_price') ?? 0);
-                                        $discount = floatval($get('discount_percent') ?? 0);
-                                        $vatRate = floatval($get('vat_rate') ?? 20);
-                                        $subtotal = $qty * $price;
-                                        $totalHt = $subtotal - ($subtotal * $discount / 100);
-                                        $vat = $totalHt * ($vatRate / 100);
-                                        $totalTtc = $totalHt + $vat;
-                                        $currency = Filament::getTenant()->currency ?? 'FCFA';
-                                        return number_format($totalTtc, 2, ',', ' ') . ' ' . $currency;
-                                    })
-                                    ->columnSpan(1),
+                                    ->content(fn (Forms\Get $get) => static::money(static::lineAmounts([
+                                        'quantity' => $get('quantity'),
+                                        'unit_price' => $get('unit_price'),
+                                        'vat_rate' => $get('vat_rate'),
+                                        'discount_percent' => $get('discount_percent'),
+                                    ])['total']))
+                                    ->columnSpan(2),
                             ])
-                            ->columns(10)
+                            ->columns(12)
                             ->defaultItems(1)
+                            ->minItems(1)
                             ->addActionLabel('Ajouter un article')
                             ->reorderable()
                             ->collapsible()
@@ -219,23 +266,24 @@ class QuoteResource extends Resource
                                     ->label('Remise globale')
                                     ->numeric()
                                     ->default(0)
+                                    ->minValue(0)
+                                    ->maxValue(fn (Forms\Get $get) => static::formTotals($get('items') ?? [])['total'])
+                                    ->validationMessages(['max' => 'La remise dépasse le total du devis.'])
+                                    ->live(onBlur: true)
                                     ->prefix(fn () => Filament::getTenant()->currency ?? 'FCFA')
-                                    ->helperText('Appliquée sur le total'),
-                                Forms\Components\Placeholder::make('calculated_total_ht')
-                                    ->label('Total HT')
-                                    ->content(fn ($record) => $record 
-                                        ? number_format($record->total_ht ?? $record->subtotal ?? 0, 2, ',', ' ') . ' ' . (Filament::getTenant()->currency ?? 'FCFA')
-                                        : '-'),
-                                Forms\Components\Placeholder::make('calculated_total_vat')
-                                    ->label('Total TVA')
-                                    ->content(fn ($record) => $record 
-                                        ? number_format($record->total_vat ?? $record->tax_amount ?? 0, 2, ',', ' ') . ' ' . (Filament::getTenant()->currency ?? 'FCFA')
-                                        : '-'),
-                                Forms\Components\Placeholder::make('total_display')
-                                    ->label('Total TTC')
-                                    ->content(fn ($record) => $record 
-                                        ? number_format($record->total ?? 0, 2, ',', ' ') . ' ' . (Filament::getTenant()->currency ?? 'FCFA')
-                                        : '-'),
+                                    ->helperText('En francs, enlevée du total TTC'),
+                                ...collect(['ht' => 'Total HT', 'vat' => 'Total TVA', 'total' => 'Total TTC'])
+                                    ->map(fn (string $label, string $key) => Forms\Components\Placeholder::make("calculated_{$key}")
+                                        ->label($label)
+                                        ->content(function (Forms\Get $get) use ($key) {
+                                            $gross = static::formTotals($get('items') ?? []);
+                                            $total = max(0, round($gross['total'] - (float) $get('discount_amount')));
+                                            $ht = $gross['total'] > 0 ? round($gross['ht'] * $total / $gross['total']) : 0;
+
+                                            return static::money(['ht' => $ht, 'vat' => $total - $ht, 'total' => $total][$key]);
+                                        }))
+                                    ->values()
+                                    ->all(),
                             ]),
                     ])
                     ->columns(1),
@@ -244,6 +292,7 @@ class QuoteResource extends Resource
                     ->schema([
                         Forms\Components\Textarea::make('notes')
                             ->label('Notes internes')
+                            ->helperText('Pour vous seulement : le client ne les voit pas.')
                             ->rows(2),
                         Forms\Components\Textarea::make('terms')
                             ->label('Conditions générales')
@@ -256,6 +305,11 @@ class QuoteResource extends Resource
 
     public static function table(Table $table): Table
     {
+        // Lus une seule fois pour toutes les lignes de la liste
+        $canFollowUp = static::canFollowUp();
+        $canCreate = static::canCreate();
+        $canConvert = SaleResource::canCreate();
+
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('quote_number')
@@ -275,19 +329,14 @@ class QuoteResource extends Resource
                     ->label('Validité')
                     ->date('d/m/Y')
                     ->sortable()
-                    ->color(fn ($record) => $record->valid_until->isPast() ? 'danger' : null),
+                    ->color(fn (Quote $record) => $record->isPastValidity() ? 'danger' : null),
                 Tables\Columns\TextColumn::make('total')
                     ->label('Total TTC')
-                    ->formatStateUsing(function ($state) {
-                        $currency = Filament::getTenant()->currency ?? 'FCFA';
-                        if ($currency === 'XOF') {
-                            $currency = 'FCFA';
-                        }
-                        return number_format($state ?? 0, 2, ',', ' ') . ' ' . $currency;
-                    })
+                    ->formatStateUsing(fn (Quote $record, $state) => $record->money($state))
                     ->sortable(),
                 Tables\Columns\BadgeColumn::make('status')
                     ->label('Statut')
+                    ->getStateUsing(fn (Quote $record) => $record->shown_status)
                     ->colors([
                         'secondary' => 'draft',
                         'info' => 'sent',
@@ -312,6 +361,18 @@ class QuoteResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('status')
                     ->label('Statut')
+                    // Un devis envoyé dont la date est passée est montré « Expiré »
+                    ->query(function (Builder $query, array $data) {
+                        $today = now(config('app.display_timezone'))->toDateString();
+
+                        return match ($data['value'] ?? null) {
+                            null, '' => $query,
+                            'sent' => $query->where('status', 'sent')->whereDate('valid_until', '>=', $today),
+                            'expired' => $query->where(fn (Builder $q) => $q->where('status', 'expired')
+                                ->orWhere(fn (Builder $q) => $q->where('status', 'sent')->whereDate('valid_until', '<', $today))),
+                            default => $query->where('status', $data['value']),
+                        };
+                    })
                     ->options([
                         'draft' => 'Brouillon',
                         'sent' => 'Envoyé',
@@ -328,35 +389,17 @@ class QuoteResource extends Resource
                 Tables\Actions\ActionGroup::make([
                     Tables\Actions\ViewAction::make(),
                     Tables\Actions\EditAction::make(),
-                    Tables\Actions\Action::make('copyPublicLink')
-                        ->label('Copier le lien client')
+                    Tables\Actions\Action::make('share')
+                        ->label('Envoyer le lien au client')
                         ->icon('heroicon-o-link')
                         ->color('info')
-                        ->action(function (Quote $record) {
-                            if (!$record->public_token) {
-                                $record->public_token = \Illuminate\Support\Str::uuid()->toString();
-                                $record->save();
-                            }
-                            
-                            $url = $record->getPublicUrl();
-                            
-                            return \Filament\Notifications\Notification::make()
-                                ->title('Lien copié !')
-                                ->body($url)
-                                ->success()
-                                ->send();
-                        })
-                        ->requiresConfirmation(false)
-                        ->modalHeading('Lien de partage')
-                        ->modalContent(fn (Quote $record) => new \Illuminate\Support\HtmlString(
-                            '<div style="padding: 16px; background: #f8fafc; border-radius: 8px; margin-top: 8px;">' .
-                            '<p style="margin-bottom: 8px; font-weight: 600;">Lien à envoyer au client :</p>' .
-                            '<input type="text" value="' . ($record->public_token ? $record->getPublicUrl() : 'Cliquez sur Confirmer pour générer le lien') . '" ' .
-                            'readonly onclick="this.select(); document.execCommand(\'copy\');" ' .
-                            'style="width: 100%; padding: 8px; border: 1px solid #e2e8f0; border-radius: 4px; font-family: monospace; font-size: 13px;">' .
-                            '</div>'
-                        ))
-                        ->visible(fn (Quote $record) => in_array($record->status, ['draft', 'sent'])),
+                        ->modalHeading(fn (Quote $record) => 'Envoyer le devis ' . $record->quote_number)
+                        ->modalWidth('lg')
+                        ->mountUsing(fn (Quote $record) => $record->markAsSent())
+                        ->modalContent(fn (Quote $record) => view('filament.quotes.share', ['quote' => $record]))
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel('Fermer')
+                        ->visible(fn (Quote $record) => $canFollowUp && $record->canBeSent()),
                     Tables\Actions\Action::make('send')
                         ->label('Envoyer par email')
                         ->icon('heroicon-o-paper-airplane')
@@ -378,11 +421,23 @@ class QuoteResource extends Resource
                                 return;
                             }
 
-                            $record->markAsSent();
+                            // Le devis ne passe à « Envoyé » que si l'e-mail est vraiment parti
+                            try {
+                                $record->ensurePublicToken();
+                                \Illuminate\Support\Facades\Mail::to($record->customer->email)
+                                    ->send(new \App\Mail\QuoteMail($record, $data['message'] ?? null));
+                            } catch (\Throwable $e) {
+                                report($e);
+                                \Filament\Notifications\Notification::make()
+                                    ->title('E-mail non envoyé')
+                                    ->body('Le devis n’est pas parti. Réessayez, ou utilisez « Envoyer le lien au client ».')
+                                    ->danger()
+                                    ->persistent()
+                                    ->send();
+                                return;
+                            }
 
-                            // Envoyer l'email
-                            \Illuminate\Support\Facades\Mail::to($record->customer->email)
-                                ->send(new \App\Mail\QuoteMail($record, $data['message'] ?? null));
+                            $record->markAsSent();
 
                             \Filament\Notifications\Notification::make()
                                 ->title('Devis envoyé')
@@ -390,21 +445,21 @@ class QuoteResource extends Resource
                                 ->success()
                                 ->send();
                         })
-                        ->visible(fn (Quote $record) => $record->status === 'draft'),
+                        ->visible(fn (Quote $record) => $canFollowUp && $record->canBeSent()),
                     Tables\Actions\Action::make('accept')
                         ->label('Accepter')
                         ->icon('heroicon-o-check-circle')
                         ->color('success')
                         ->requiresConfirmation()
                         ->action(fn (Quote $record) => $record->accept())
-                        ->visible(fn (Quote $record) => $record->status === 'sent'),
+                        ->visible(fn (Quote $record) => $canFollowUp && in_array($record->status, ['draft', 'sent', 'expired'], true)),
                     Tables\Actions\Action::make('reject')
                         ->label('Refuser')
                         ->icon('heroicon-o-x-circle')
                         ->color('danger')
                         ->requiresConfirmation()
                         ->action(fn (Quote $record) => $record->reject())
-                        ->visible(fn (Quote $record) => $record->status === 'sent'),
+                        ->visible(fn (Quote $record) => $canFollowUp && in_array($record->status, ['draft', 'sent', 'expired'], true)),
                     Tables\Actions\Action::make('convert')
                         ->label('Convertir en vente')
                         ->icon('heroicon-o-shopping-cart')
@@ -412,20 +467,43 @@ class QuoteResource extends Resource
                         ->requiresConfirmation()
                         ->modalHeading('Convertir en vente')
                         ->modalDescription('Voulez-vous créer une vente à partir de ce devis accepté ? Une nouvelle facture sera créée en attente ; le stock ne sera impacté qu\'à sa finalisation.')
-                        ->action(function (Quote $record) {
-                            $sale = $record->convertToSale();
-                            
-                            if ($sale) {
+                        ->action(function (Quote $record, Tables\Actions\Action $action) {
+                            if ($missing = $record->linesWithoutProduct()) {
                                 \Filament\Notifications\Notification::make()
-                                    ->title('Vente créée')
-                                    ->body("La vente {$sale->invoice_number} a été créée avec succès.")
-                                    ->success()
+                                    ->title('Il manque un produit')
+                                    ->body('Une vente a besoin d’un produit par ligne. Modifiez le devis et choisissez un produit pour : ' . implode(', ', $missing) . '.')
+                                    ->danger()
+                                    ->persistent()
                                     ->send();
-                                
-                                return redirect()->to(\App\Filament\Resources\SaleResource::getUrl('edit', ['record' => $sale]));
+                                $action->cancel();
                             }
+
+                            // La vente part de la boutique du vendeur, sinon il ne pourrait pas la voir
+                            $sale = $record->convertToSale(auth()->user()->defaultWarehouse()?->id);
+                            if (! $sale) {
+                                \Filament\Notifications\Notification::make()
+                                    ->title('Ce devis a déjà été transformé en vente')
+                                    ->warning()
+                                    ->send();
+
+                                return null;
+                            }
+
+                            $visible = SaleResource::getEloquentQuery()->find($sale->id);
+                            $page = match (true) {
+                                $visible && SaleResource::canEdit($visible) => 'edit',
+                                $visible && SaleResource::canView($visible) => 'view',
+                                default => null,
+                            };
+                            \Filament\Notifications\Notification::make()
+                                ->title('Vente créée')
+                                ->body("La vente {$sale->invoice_number} a été créée." . ($page === 'edit' ? '' : ' Un responsable doit la terminer.'))
+                                ->success()
+                                ->send();
+
+                            return $page ? redirect()->to(SaleResource::getUrl($page, ['record' => $sale])) : null;
                         })
-                        ->visible(fn (Quote $record) => $record->status === 'accepted' && !$record->converted_sale_id),
+                        ->visible(fn (Quote $record) => $canConvert && $record->status === 'accepted'),
                     Tables\Actions\Action::make('pdf')
                         ->label('PDF')
                         ->icon('heroicon-o-document-arrow-down')
@@ -436,8 +514,10 @@ class QuoteResource extends Resource
                         ->label('Dupliquer')
                         ->icon('heroicon-o-document-duplicate')
                         ->color('gray')
+                        ->visible($canCreate)
                         ->action(function (Quote $record) {
                             $newQuote = $record->replicate();
+                            $newQuote->user_id = auth()->id();
                             $newQuote->quote_number = null;
                             $newQuote->public_token = null;
                             $newQuote->status = 'draft';

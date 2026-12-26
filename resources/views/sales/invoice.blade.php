@@ -395,7 +395,9 @@
 @php
     $currency = $company->currency ?? 'XOF';
     $status = $sale->status;
-    $statusClass = 'status-' . ($status ?: 'pending');
+    // Vert seulement une fois payée
+    $isUnpaid = $status === 'completed' && ! $sale->isCreditNote() && $sale->payment_status !== 'paid';
+    $statusClass = 'status-' . ($isUnpaid ? 'pending' : ($status ?: 'pending'));
     $discountPercent = $sale->discount_percent ?? 0;
 
     // Vérifier si l'entreprise est en franchise de TVA
@@ -450,6 +452,10 @@
 
     // Appliquer la remise sur HT + TVA (la taxe spécifique n'est pas remisée)
     $discountMultiplier = 1 - (($sale->discount_percent ?? 0) / 100);
+    foreach ($vatBreakdown as $key => $amounts) {
+        $vatBreakdown[$key]['base_ht'] = round($amounts['base_ht'] * $discountMultiplier, 2);
+        $vatBreakdown[$key]['vat_amount'] = round($amounts['vat_amount'] * $discountMultiplier, 2);
+    }
     $totalHt = round($rawTotalHt * $discountMultiplier, 2);
     $totalVat = round($rawTotalVat * $discountMultiplier, 2);
     // Total TTC = HT + TVA (après remise) + taxe spécifique
@@ -505,7 +511,12 @@
     $currencyInWords = $currencyNames[$currency] ?? $currency;
 
     $statusLabels = [
-        'completed' => $sale->isCreditNote() ? 'Validé' : 'Payée',
+        'completed' => $sale->isCreditNote() ? 'Validé' : match ($sale->payment_status) {
+            'paid' => 'Payée',
+            'partial' => 'Partiellement payée',
+            'cancelled' => 'Annulée',
+            default => 'Non payée',
+        },
         'pending' => 'En attente',
         'cancelled' => 'Annulée'
     ];
@@ -517,7 +528,7 @@
 <div class="invoice-container">
     @if(!empty($previewMode))
         <div class="preview-banner no-print">
-            <span>Mode prévisualisation — Cette facture n'est pas finalisée</span>
+            <span>Aperçu{{ $sale->status === 'pending' ? ' — Cette facture n\'est pas encore terminée' : ' de la facture' }}</span>
             <a href="{{ route('sales.invoice', $sale) }}">Télécharger PDF</a>
         </div>
     @endif
@@ -592,7 +603,7 @@
             <div class="info-card-content">
                 <h3>Informations de paiement</h3>
                 <p>
-                    Mode: {{ ucfirst($sale->payment_method ?? 'Non spécifié') }}<br>
+                    Mode: {{ \App\Models\Sale::paymentMethodLabel($sale->payment_method) }}<br>
                     @if($sale->warehouse)Entrepôt: {{ $sale->warehouse->name }}@endif
                 </p>
             </div>
@@ -659,6 +670,16 @@
 
     <div class="totals-section">
         <div class="totals-card">
+            @if($discountPercent > 0)
+                <div class="totals-row">
+                    <span class="label">Total avant remise</span>
+                    <span class="value">{{ number_format($totalAvantRemise, 2, ',', ' ') }} {{ $currency }}</span>
+                </div>
+                <div class="totals-row discount">
+                    <span class="label">Remise ({{ number_format($discountPercent, 1, ',', ' ') }}%)</span>
+                    <span class="value">- {{ number_format($discountAmount, 2, ',', ' ') }} {{ $currency }}</span>
+                </div>
+            @endif
             <div class="totals-row">
                 <span class="label">Total HT</span>
                 <span class="value">{{ number_format($totalHt, 2, ',', ' ') }} {{ $currency }}</span>
@@ -667,12 +688,6 @@
                 <div class="totals-row">
                     <span class="label">Économie prix de gros</span>
                     <span class="value">- {{ number_format($wholesaleSavings, 0, ',', ' ') }} {{ $currency }}</span>
-                </div>
-            @endif
-            @if($discountPercent > 0)
-                <div class="totals-row discount">
-                    <span class="label">Remise ({{ number_format($discountPercent, 1, ',', ' ') }}%)</span>
-                    <span class="value">- {{ number_format($discountAmount, 2, ',', ' ') }} {{ $currency }}</span>
                 </div>
             @endif
             @if($isVatFranchise)

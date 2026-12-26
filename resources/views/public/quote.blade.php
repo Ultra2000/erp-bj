@@ -193,6 +193,12 @@
             color: #1e293b;
         }
 
+        .items-table .phone {
+            display: none;
+            font-size: 13px;
+            color: #64748b;
+        }
+
         .totals-box {
             background: #f8fafc;
             padding: 24px;
@@ -359,13 +365,30 @@
             .items-table {
                 font-size: 14px;
             }
+
+            .items-table .wide {
+                display: none;
+            }
+
+            .items-table .phone {
+                display: block;
+            }
+
+            .items-table td.text-right {
+                white-space: nowrap;
+            }
+
+            .btn {
+                width: 100%;
+                text-align: center;
+            }
         }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header-banner">
-            <div class="company-name">{{ $quote->user->company->name ?? 'GestStock' }}</div>
+            <div class="company-name">{{ $quote->company->name }}</div>
             <div class="quote-title">Devis N° {{ $quote->quote_number }}</div>
         </div>
 
@@ -392,11 +415,11 @@
                     <div style="margin-top: 8px; font-weight: 400;">Motif : {{ $quote->refusal_reason }}</div>
                 @endif
             </div>
-        @elseif($quote->status === 'expired')
+        @elseif($quote->isExpired())
             <div class="status-banner status-expired">
-                ⚠ Ce devis a expiré le {{ $quote->expires_at->format('d/m/Y') }}
+                ⚠ Ce devis a expiré le {{ $quote->valid_until->format('d/m/Y') }}
             </div>
-        @elseif($quote->status === 'sent')
+        @elseif($quote->shown_status === 'sent')
             <div class="status-banner status-sent">
                 Ce devis est en attente de votre réponse
             </div>
@@ -414,7 +437,7 @@
                 </div>
                 <div class="meta-item">
                     <label>Montant total TTC</label>
-                    <value>{{ number_format($quote->total, 2, ',', ' ') }} FCFA</value>
+                    <value>{{ $quote->money($quote->total) }}</value>
                 </div>
             </div>
 
@@ -437,9 +460,9 @@
                 <thead>
                     <tr>
                         <th>Désignation</th>
-                        <th class="text-center">Qté</th>
-                        <th class="text-right">P.U. HT</th>
-                        <th class="text-center">TVA</th>
+                        <th class="text-center wide">Qté</th>
+                        <th class="text-right wide">P.U. HT</th>
+                        <th class="text-center wide">TVA</th>
                         <th class="text-right">Total HT</th>
                     </tr>
                 </thead>
@@ -448,49 +471,54 @@
                         <tr>
                             <td>
                                 <div class="product-name">{{ $item->product->name ?? $item->description }}</div>
-                                @if($item->description && $item->product)
+                                @if($item->product && $item->description && $item->description !== $item->product->name)
                                     <div style="font-size: 13px; color: #64748b;">{{ $item->description }}</div>
                                 @endif
+                                <div class="phone">{{ rtrim(rtrim(number_format($item->quantity, 2, ',', ' '), '0'), ',') }} × {{ $quote->money($item->unit_price_ht ?? $item->unit_price) }}@if($item->vat_rate > 0) · TVA {{ rtrim(rtrim(number_format($item->vat_rate, 2, ',', ' '), '0'), ',') }} %@endif</div>
                             </td>
-                            <td class="text-center">{{ number_format($item->quantity, 0, ',', ' ') }}</td>
-                            <td class="text-right">{{ number_format($item->unit_price_ht ?? $item->unit_price, 2, ',', ' ') }} FCFA</td>
-                            <td class="text-center">{{ number_format($item->vat_rate ?? 20, 0) }}%</td>
-                            <td class="text-right">{{ number_format($item->total_price_ht ?? ($item->total_price / (1 + ($item->vat_rate ?? 20) / 100)), 2, ',', ' ') }} FCFA</td>
+                            <td class="text-center wide">{{ rtrim(rtrim(number_format($item->quantity, 2, ',', ' '), '0'), ',') }}</td>
+                            <td class="text-right wide">{{ $quote->money($item->unit_price_ht ?? $item->unit_price) }}</td>
+                            <td class="text-center wide">{{ rtrim(rtrim(number_format($item->vat_rate ?? 0, 2, ',', ' '), '0'), ',') }} %</td>
+                            <td class="text-right">{{ $quote->money($item->total_price_ht) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
             </table>
 
             <div class="totals-box">
+                @if($quote->discount_amount > 0)
+                <div class="total-row">
+                    <span>Total avant remise</span>
+                    <strong>{{ $quote->money($quote->total + $quote->discount_amount) }}</strong>
+                </div>
+                <div class="total-row" style="color: #ef4444;">
+                    <span>Remise</span>
+                    <strong>- {{ $quote->money($quote->discount_amount) }}</strong>
+                </div>
+                @endif
                 <div class="total-row">
                     <span>Total HT</span>
-                    <strong>{{ number_format($quote->total_ht, 2, ',', ' ') }} FCFA</strong>
+                    <strong>{{ $quote->money($quote->total_ht) }}</strong>
                 </div>
                 <div class="total-row">
                     <span>TVA</span>
-                    <strong>{{ number_format($quote->total_vat, 2, ',', ' ') }} FCFA</strong>
+                    <strong>{{ $quote->money($quote->total_vat) }}</strong>
                 </div>
-                @if($quote->discount_amount > 0)
-                <div class="total-row" style="color: #ef4444;">
-                    <span>Remise</span>
-                    <strong>- {{ number_format($quote->discount_amount, 2, ',', ' ') }} FCFA</strong>
-                </div>
-                @endif
                 <div class="total-row grand-total">
                     <span>Total TTC</span>
-                    <strong>{{ number_format($quote->total, 2, ',', ' ') }} FCFA</strong>
+                    <strong>{{ $quote->money($quote->total) }}</strong>
                 </div>
             </div>
 
-            @if($quote->notes)
+            @if($quote->terms)
             <div style="margin-top: 24px; padding: 16px; background: #f8fafc; border-radius: 8px;">
-                <strong style="display: block; margin-bottom: 8px; color: #1e293b;">Notes :</strong>
-                <p style="color: #475569; line-height: 1.6;">{{ $quote->notes }}</p>
+                <strong style="display: block; margin-bottom: 8px; color: #1e293b;">Conditions :</strong>
+                <p style="color: #475569; line-height: 1.6; white-space: pre-line;">{{ $quote->terms }}</p>
             </div>
             @endif
         </div>
 
-        @if($quote->status === 'sent')
+        @if($quote->shown_status === 'sent')
         <div class="action-buttons">
             <form method="POST" action="{{ route('public.quote.accept', $quote->public_token) }}" onsubmit="return confirm('Êtes-vous sûr de vouloir accepter ce devis ?');">
                 @csrf

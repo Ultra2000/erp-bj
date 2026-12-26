@@ -20,7 +20,8 @@ class SalePolicy extends BasePolicy
         }
 
         // Permission standard
-        if ($user->hasPermission("{$this->module}.update") || $user->hasPermission("{$this->module}.manage")) {
+        // La page Rôles donne « sales.edit »
+        if ($user->hasAnyPermission(['sales.edit', 'sales.update', 'sales.manage'])) {
             return true;
         }
 

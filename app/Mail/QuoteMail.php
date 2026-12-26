@@ -23,7 +23,7 @@ class QuoteMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "Devis {$this->quote->quote_number} - {$this->quote->user->company->name}",
+            subject: "Devis {$this->quote->quote_number} - {$this->quote->company->name}",
         );
     }
 
@@ -37,7 +37,7 @@ class QuoteMail extends Mailable
     public function attachments(): array
     {
         // Générer le PDF du devis
-        $pdf = Pdf::loadView('pdf.quote', ['quote' => $this->quote]);
+        $pdf = Pdf::loadView('pdf.quote', ['quote' => $this->quote, 'settings' => $this->quote->company]);
         
         return [
             Attachment::fromData(fn () => $pdf->output(), "Devis-{$this->quote->quote_number}.pdf")
