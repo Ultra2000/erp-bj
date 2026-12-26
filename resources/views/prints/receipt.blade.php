@@ -283,26 +283,42 @@
 
     <hr class="divider">
 
-    {{-- Totaux --}}
+    {{-- Totaux : chaque ligne s'ajoute à la précédente, jusqu'au total payé --}}
+    @php
+        $taxSpecific = (int) $sale->items->sum('tax_specific_total');
+        $netTotal = (int) $sale->total - $taxSpecific; // la remise ne touche pas la taxe spécifique
+        $grossTotal = (int) $sale->items->sum('total_price') - $taxSpecific;
+        $discountPercent = (float) $sale->discount_percent;
+        // HT et TVA sont arrondis chacun de leur côté : le franc d'écart va sur la TVA
+        $vat = abs($netTotal - $sale->total_ht - $sale->total_vat) <= 1 ? $netTotal - $sale->total_ht : $sale->total_vat;
+        // Remise saisie en francs : son pourcentage ne tombe pas rond, on ne l'affiche pas
+        $discountLabel = abs($discountPercent - round($discountPercent, 1)) < 0.00001
+            ? 'Remise (' . str_replace('.', ',', (string) round($discountPercent, 1)) . '%)'
+            : 'Remise';
+    @endphp
     <div class="totals">
+        @if($discountPercent > 0)
         <div class="total-row">
-            <span>Sous-total HT</span>
+            <span>Total avant remise</span>
+            <span>{{ number_format($grossTotal, 0, ',', ' ') }} FCFA</span>
+        </div>
+        <div class="total-row">
+            <span>{{ $discountLabel }}</span>
+            <span>-{{ number_format($grossTotal - $netTotal, 0, ',', ' ') }} FCFA</span>
+        </div>
+        @endif
+        <div class="total-row">
+            <span>Total HT</span>
             <span>{{ number_format($sale->total_ht, 0, ',', ' ') }} FCFA</span>
         </div>
         <div class="total-row">
             <span>TVA</span>
-            <span>{{ number_format($sale->total_vat, 0, ',', ' ') }} FCFA</span>
+            <span>{{ number_format($vat, 0, ',', ' ') }} FCFA</span>
         </div>
-        @if($sale->discount_percent > 0)
+        @if($taxSpecific > 0)
         <div class="total-row">
-            <span>Remise ({{ number_format($sale->discount_percent, 0) }}%)</span>
-            <span>-{{ number_format(($sale->total_ht + $sale->total_vat) * $sale->discount_percent / (100 - $sale->discount_percent), 0, ',', ' ') }} FCFA</span>
-        </div>
-        @endif
-        @if($sale->aib_amount > 0)
-        <div class="total-row">
-            <span>AIB ({{ number_format($sale->aib_rate ?? 0, 0) }}%)</span>
-            <span>{{ number_format($sale->aib_amount, 0, ',', ' ') }} FCFA</span>
+            <span>{{ $sale->items->firstWhere('tax_specific_total', '>', 0)?->tax_specific_label ?: 'Taxe spécifique' }}</span>
+            <span>{{ number_format($taxSpecific, 0, ',', ' ') }} FCFA</span>
         </div>
         @endif
 
@@ -312,6 +328,16 @@
             <span>TOTAL TTC</span>
             <span>{{ number_format($sale->total, 0, ',', ' ') }} FCFA</span>
         </div>
+        @if($sale->aib_amount > 0)
+        <div class="total-row">
+            <span>{{ $sale->aib_label ?: 'AIB' }}</span>
+            <span>{{ number_format($sale->aib_amount, 0, ',', ' ') }} FCFA</span>
+        </div>
+        <div class="total-row grand">
+            <span>NET À PAYER</span>
+            <span>{{ number_format($sale->total_with_aib, 0, ',', ' ') }} FCFA</span>
+        </div>
+        @endif
 
         {{-- Paiement partiel : montant payé et reste à payer --}}
         @php $remainingToPay = $sale->remaining_amount; @endphp

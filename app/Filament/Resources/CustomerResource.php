@@ -373,6 +373,7 @@ class CustomerResource extends Resource
                         ->label('Affecter une zone')
                         ->icon('heroicon-o-map-pin')
                         ->color('info')
+                        ->visible(fn () => auth()->user()->can('update', new Customer()))
                         ->form([
                             Forms\Components\Select::make('zone_id')
                                 ->label('Zone')

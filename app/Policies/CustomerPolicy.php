@@ -45,4 +45,12 @@ class CustomerPolicy extends BasePolicy
 
         return $user->isCashier();
     }
+
+    /**
+     * La page Rôles donne « customers.edit »
+     */
+    public function update(User $user, $customer): bool
+    {
+        return $user->hasAnyPermission(['customers.edit', 'customers.update', 'customers.manage']);
+    }
 }

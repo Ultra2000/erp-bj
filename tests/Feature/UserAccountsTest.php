@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Customer;
+use App\Filament\Resources\CustomerResource\Pages\ListCustomers;
+use App\Filament\Resources\CustomerResource\Pages\EditCustomer;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Resources\EmployeeResource\Pages\ListEmployees;
 use App\Filament\Resources\UserResource\Pages\EditUser;
@@ -241,3 +244,26 @@ it('garde le tableau de bord à un rôle qui vend et gère le stock', function (
 
     expect($user->isTillStaff($this->company))->toBeFalse();
 });
+
+// ── Droits sur les clients ───────────────────
+
+it('laisse modifier un client à qui la page Rôles en donne le droit', function (array $rights, bool $allowed) {
+    $customer = Customer::create(['company_id' => $this->company->id, 'name' => 'Mariam']);
+    ($this->as)(($this->person)($rights));
+
+    $list = Livewire::test(ListCustomers::class);
+    $page = Livewire::test(EditCustomer::class, ['record' => $customer->id]);
+    if (! $allowed) {
+        $list->assertTableActionHidden('edit', $customer)->assertTableBulkActionHidden('assignZone');
+        $page->assertForbidden();
+
+        return;
+    }
+    $list->assertTableActionVisible('edit', $customer)->assertTableActionHidden('delete', $customer)->assertTableBulkActionVisible('assignZone');
+    $page->fillForm(['name' => 'Mariam Kora', 'phone' => '0197000000', 'address' => 'Cotonou'])->call('save')->assertHasNoFormErrors();
+    expect($customer->fresh()->name)->toBe('Mariam Kora');
+})->with([
+    'modifier' => [['customers.view', 'customers.edit'], true],
+    'voir seulement' => [['customers.view'], false],
+    'voir et créer' => [['customers.view', 'customers.create'], false],
+]);
