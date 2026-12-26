@@ -252,3 +252,33 @@ it('garde un prix d\'achat TTC stable d\'un achat à l\'autre', function () {
     ($this->buy)([($this->line)($this->oil, 1, 2000, 18)]);
     expect($this->oil->fresh()->purchase_price)->toBe(2360)->and($this->oil->fresh()->purchase_price_ht)->toBe(2000.0);
 });
+
+it('additionne les lignes de la facture d’achat jusqu’au total', function (array $lines, $discount, array $expected) {
+    $purchase = ($this->buy)($lines === ['mixte']
+        ? [($this->line)($this->rice, 7, 3215), ($this->line)($this->oil, 3, 905, 18)]
+        : [($this->line)($this->oil, 10, 1000, 18)], 'completed', ['discount_percent' => $discount]);
+    $purchase->load(['items.product', 'supplier']);
+
+    // Le PDF, puis l'aperçu à l'écran, qui regroupe la TVA sur une ligne
+    $read = function (string $view) use ($purchase): array {
+        $html = view($view, ['purchase' => $purchase, 'company' => $this->company, 'verificationUrl' => 'https://exemple.test', 'verificationCode' => 'abc'])->render();
+        preg_match_all('#<(?:td|span) class="(?:totals-)?label">([^<]+)</(?:td|span)>\s*<(?:td|span) class="(?:totals-)?value[^"]*">([^<]+)</#u', $html, $rows, PREG_SET_ORDER);
+
+        return collect($rows)->filter(fn ($row) => str_contains($row[2], 'XOF'))
+            ->map(fn ($row) => [trim($row[1]), (float) str_replace([' ', ','], ['', '.'], $row[2])])->values()->all();
+    };
+    $pdf = $read('purchases.invoice-pdf');
+    expect($pdf)->toBe($expected);
+
+    $screen = collect($read('purchases.invoice'))->map(fn ($row) => $row[1]);
+    $total = (float) $purchase->total;
+    expect($screen->last())->toBe($total)->and($screen->slice(-3, 2)->sum())->toBe($total);
+    if ($discount > 0) {
+        expect($screen->take(2)->sum())->toBe($total)->and($screen)->toHaveCount(5);
+    }
+})->with([
+    'avec remise' => [['simple'], 10, [['Total avant remise', 11800.0], ['Remise (10%)', -1180.0], ['Total HT', 9000.0], ['TVA déductible (18.0%)', 1620.0], ['TOTAL TTC', 10620.0]]],
+    'sans remise' => [['simple'], 0, [['Total HT', 10000.0], ['TVA déductible (18.0%)', 1800.0], ['TOTAL TTC', 11800.0]]],
+    // 22 505 + 2 715 HT, 489 de TVA : 25 709, moins 7,25 %
+    'deux taux et remise à virgule' => [['mixte'], 7.25, [['Total avant remise', 25709.0], ['Remise (7,25%)', -1864.0], ['Total HT', 23392.0], ['TVA 0.0% (base 20 873,00)', 0.0], ['TVA 18.0% (base 2 519,00)', 453.0], ['TOTAL TTC', 23845.0]]],
+]);

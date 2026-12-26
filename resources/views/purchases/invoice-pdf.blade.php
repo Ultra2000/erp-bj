@@ -380,36 +380,12 @@
     $currency = $company->currency ?? 'XOF';
     $status = $purchase->status;
     $statusClass = 'status-' . ($status ?: 'pending');
-    $discountPercent = $purchase->discount_percent ?? 0;
-
-    // Calculs — toujours depuis les lignes pour fiabilité, avec repli sur les totaux stockés
-    $rawTotalHt = $purchase->items->sum('total_price_ht');
-    $rawTotalVat = $purchase->items->sum('vat_amount');
-
-    // Ventilation TVA par taux (pour achats avec taux mixtes)
-    $vatBreakdown = [];
-    foreach ($purchase->items as $item) {
-        $rate = number_format($item->vat_rate ?? 0, 1);
-        if (!isset($vatBreakdown[$rate])) {
-            $vatBreakdown[$rate] = ['base_ht' => 0, 'vat_amount' => 0, 'rate' => $rate];
-        }
-        $vatBreakdown[$rate]['base_ht'] += $item->total_price_ht ?? 0;
-        $vatBreakdown[$rate]['vat_amount'] += $item->vat_amount ?? 0;
-    }
-    ksort($vatBreakdown);
+    ['gross' => $totalAvantRemise, 'discount' => $discountAmount, 'discount_label' => $discountLabel,
+        'ht' => $totalHt, 'vat' => $totalVat, 'total' => $grandTotal, 'rates' => $vatBreakdown] = $purchase->invoiceTotals();
     $hasMixedRates = count($vatBreakdown) > 1;
 
-    // Remise globale appliquée sur HT + TVA (cohérent avec Purchase::recalculateTotals)
-    $discountMultiplier = 1 - ($discountPercent / 100);
-    $totalHt = round($rawTotalHt * $discountMultiplier);
-    $totalVat = round($rawTotalVat * $discountMultiplier);
-    $grandTotal = $purchase->total ?? ($totalHt + $totalVat);
-
-    $totalAvantRemise = $rawTotalHt + $rawTotalVat;
-    $discountAmount = $totalAvantRemise * ($discountPercent / 100);
-
     // Fonction montant en lettres
-    function amountToWordsFrPurchasePdf($number, $currency = 'XOF') {
+    if (! function_exists('amountToWordsFrPurchasePdf')) { function amountToWordsFrPurchasePdf($number, $currency = 'XOF') {
         $fmt = new \NumberFormatter('fr_FR', \NumberFormatter::SPELLOUT);
         $euros = floor($number);
         $centimes = round(($number - $euros) * 100);
@@ -431,7 +407,7 @@
             $text .= ' et ' . $fmt->format($centimes) . ' ' . $centimeWord;
         }
         return $text;
-    }
+    } }
 
     $statusLabels = [
         'completed' => 'Terminé',
@@ -543,6 +519,24 @@
             <td class="spacer"></td>
             <td class="totals">
                 <div class="totals-card">
+                    @if($discountAmount > 0)
+                    <div class="totals-row">
+                        <table class="totals-row-table">
+                            <tr>
+                                <td class="totals-label">Total avant remise</td>
+                                <td class="totals-value">{{ number_format($totalAvantRemise, 2, ',', ' ') }} {{ $currency }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="totals-row">
+                        <table class="totals-row-table">
+                            <tr>
+                                <td class="totals-label">{{ $discountLabel }}</td>
+                                <td class="totals-value discount">-{{ number_format($discountAmount, 2, ',', ' ') }} {{ $currency }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    @endif
                     <div class="totals-row">
                         <table class="totals-row-table">
                             <tr>
@@ -551,23 +545,13 @@
                             </tr>
                         </table>
                     </div>
-                    @if($discountAmount > 0)
-                    <div class="totals-row">
-                        <table class="totals-row-table">
-                            <tr>
-                                <td class="totals-label">Remise ({{ number_format($discountPercent, 1) }}%)</td>
-                                <td class="totals-value discount">- {{ number_format($discountAmount, 2, ',', ' ') }} {{ $currency }}</td>
-                            </tr>
-                        </table>
-                    </div>
-                    @endif
                     @if($hasMixedRates)
-                        @foreach($vatBreakdown as $rate => $amounts)
+                        @foreach($vatBreakdown as $amounts)
                         <div class="totals-row">
                             <table class="totals-row-table">
                                 <tr>
-                                    <td class="totals-label">TVA {{ $amounts['rate'] }}% (base {{ number_format($amounts['base_ht'] * $discountMultiplier, 2, ',', ' ') }})</td>
-                                    <td class="totals-value">{{ number_format($amounts['vat_amount'] * $discountMultiplier, 2, ',', ' ') }} {{ $currency }}</td>
+                                    <td class="totals-label">TVA {{ $amounts['rate'] }}% (base {{ number_format($amounts['base_ht'], 2, ',', ' ') }})</td>
+                                    <td class="totals-value">{{ number_format($amounts['vat_amount'], 2, ',', ' ') }} {{ $currency }}</td>
                                 </tr>
                             </table>
                         </div>

@@ -374,6 +374,41 @@ class Purchase extends Model
         $this->saveQuietly();
     }
 
+    /**
+     * Totaux de la facture imprimée : chaque ligne s'ajoute à la précédente jusqu'au total.
+     * HT et TVA sont arrondis chacun de leur côté : le franc d'écart va sur la TVA.
+     */
+    public function invoiceTotals(): array
+    {
+        $percent = (float) $this->discount_percent;
+        $rest = 1 - $percent / 100;
+        $grossHt = (int) $this->items->sum('total_price_ht');
+        $grossVat = (int) $this->items->sum('vat_amount');
+        $ht = round($grossHt * $rest);
+        $vat = round($grossVat * $rest);
+        $total = (float) ($this->total ?: round(($grossHt + $grossVat) * $rest));
+        if (abs($total - $ht - $vat) <= 1) {
+            $vat = $total - $ht;
+        }
+
+        $rates = $this->items->groupBy(fn (PurchaseItem $item) => number_format((float) $item->vat_rate, 1))->sortKeys()
+            ->map(fn ($items, $rate) => ['rate' => (string) $rate, 'base_ht' => round($items->sum('total_price_ht') * $rest), 'vat_amount' => round($items->sum('vat_amount') * $rest)])
+            ->values()->all();
+        // La dernière ligne de TVA absorbe les arrondis des autres
+        if ($rates) {
+            $last = array_key_last($rates);
+            $rates[$last]['base_ht'] += $ht - array_sum(array_column($rates, 'base_ht'));
+            $rates[$last]['vat_amount'] += $vat - array_sum(array_column($rates, 'vat_amount'));
+        }
+
+        return [
+            'gross' => $grossHt + $grossVat,
+            'discount' => $grossHt + $grossVat - $ht - $vat,
+            'discount_label' => 'Remise (' . str_replace('.', ',', (string) round($percent, 2)) . '%)',
+            'ht' => $ht, 'vat' => $vat, 'total' => $total, 'rates' => $rates,
+        ];
+    }
+
     public function recalculateTotals(): void
     {
         // Calculer les totaux à partir des lignes (TVA gérée par ligne)

@@ -542,21 +542,13 @@
     $currency = $company->currency ?? 'XOF';
     $status = $purchase->status;
     $statusClass = 'status-' . ($status ?: 'pending');
-    $discountPercent = $purchase->discount_percent ?? 0;
-    
-    // Utiliser les valeurs TVA calculées par ligne et stockées dans Purchase
-    $totalHt = $purchase->total_ht ?? $purchase->items->sum('total_price_ht');
-    $totalVat = $purchase->total_vat ?? $purchase->items->sum('vat_amount');
-    $grandTotal = $purchase->total ?? ($totalHt + $totalVat);
-    
-    // Calculer le taux TVA effectif (moyenne pondérée)
+    ['gross' => $totalAvantRemise, 'discount' => $discountAmount, 'discount_label' => $discountLabel,
+        'ht' => $totalHt, 'vat' => $totalVat, 'total' => $grandTotal] = $purchase->invoiceTotals();
+
+    // Taux de TVA effectif (moyenne pondérée)
     $effectiveVatRate = $totalHt > 0 ? round(($totalVat / $totalHt) * 100, 1) : 0;
-    
-    // Calculer la remise si présente
-    $totalAvantRemise = $purchase->items->sum('total_price');
-    $discountAmount = $totalAvantRemise * ($discountPercent / 100);
-    
-    function amountToWordsFrPurchase($number, $currency = 'XOF') {
+
+    if (! function_exists('amountToWordsFrPurchase')) { function amountToWordsFrPurchase($number, $currency = 'XOF') {
         $fmt = new \NumberFormatter('fr_FR', \NumberFormatter::SPELLOUT);
         $euros = floor($number);
         $centimes = round(($number - $euros) * 100);
@@ -579,7 +571,7 @@
             $text .= ' et ' . $fmt->format($centimes) . ' ' . $centimeWord;
         }
         return $text;
-    }
+    } }
     
     // Nom de devise en lettres (pour affichage simple)
     $currencyNames = [
@@ -710,16 +702,20 @@
 
     <div class="totals-section">
         <div class="totals-card">
+            @if($discountAmount > 0)
+            <div class="totals-row">
+                <span class="label">Total avant remise</span>
+                <span class="value">{{ number_format($totalAvantRemise, 2, ',', ' ') }} {{ $currency }}</span>
+            </div>
+            <div class="totals-row discount">
+                <span class="label">{{ $discountLabel }}</span>
+                <span class="value">-{{ number_format($discountAmount, 2, ',', ' ') }} {{ $currency }}</span>
+            </div>
+            @endif
             <div class="totals-row">
                 <span class="label">Total HT</span>
                 <span class="value">{{ number_format($totalHt, 2, ',', ' ') }} {{ $currency }}</span>
             </div>
-            @if($discountPercent > 0)
-                <div class="totals-row discount">
-                    <span class="label">Remise ({{ number_format($discountPercent, 1, ',', ' ') }}%)</span>
-                    <span class="value">- {{ number_format($discountAmount, 2, ',', ' ') }} {{ $currency }}</span>
-                </div>
-            @endif
             <div class="totals-row">
                 <span class="label">TVA ({{ number_format($effectiveVatRate, 1, ',', ' ') }}%)</span>
                 <span class="value">{{ number_format($totalVat, 2, ',', ' ') }} {{ $currency }}</span>
