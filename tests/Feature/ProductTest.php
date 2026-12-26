@@ -225,6 +225,31 @@ it('ajuste le stock depuis la fiche en laissant une trace', function () {
         ->toBe([['initial', 10, 10], ['adjustment_out', -4, 6], ['adjustment_in', 2, 8]]);
 });
 
+it('réserve « Ajuster le stock » de la liste à ceux qui gèrent le stock ou les produits', function (array $rights, bool $allowed) {
+    $user = ($this->userWith)(['products.view', ...$rights]);
+    $user->warehouses()->attach($this->shop->id);
+    $this->actingAs($user->fresh());
+
+    $list = Livewire::test(ListProducts::class)->loadTable()->assertCanSeeTableRecords([$this->rice]);
+    if ($allowed) {
+        $list->callTableAction('adjust_stock', $this->rice, ['warehouse_id' => $this->shop->id, 'new_quantity' => 6, 'reason' => 'Casse'])
+            ->assertHasNoTableActionErrors()->assertNotified('Stock ajusté');
+    } else {
+        // Même appelée directement, sans passer par le bouton, l'action ne fait rien
+        $list->assertTableActionHidden('adjust_stock', $this->rice)
+            ->call('mountTableAction', 'adjust_stock', (string) $this->rice->id)
+            ->set('mountedTableActionsData.0', ['warehouse_id' => $this->shop->id, 'new_quantity' => 6, 'reason' => 'Casse'])
+            ->call('callMountedTableAction');
+    }
+
+    expect($this->shop->getProductStock($this->rice->id))->toBe($allowed ? 6.0 : 10.0);
+})->with([
+    'lecture seule' => [[], false],
+    'création seule' => [['products.create'], false],
+    'gérer le stock' => [['products.stock'], true],
+    'modifier les produits' => [['products.edit'], true],
+]);
+
 it('ajoute le produit à un entrepôt sans pouvoir en effacer le stock', function () {
     ($this->panel)()->callTableAction('attach', data: ['warehouse_id' => $this->depot->id, 'quantity' => 7])->assertHasNoTableActionErrors();
 

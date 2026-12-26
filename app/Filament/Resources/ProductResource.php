@@ -493,6 +493,9 @@ class ProductResource extends Resource
 
     public static function table(Table $table): Table
     {
+        // Lu une seule fois pour toutes les lignes de la liste
+        $canAdjustStock = static::canAdjustStock();
+
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('name')
@@ -682,6 +685,7 @@ class ProductResource extends Resource
                     ->label('Ajuster le stock')
                     ->icon('heroicon-o-adjustments-horizontal')
                     ->color('warning')
+                    ->visible($canAdjustStock)
                     ->modalHeading(fn (Product $record) => 'Ajuster le stock — ' . $record->name)
                     ->modalDescription('Corrige la quantité réelle en stock. Un mouvement d\'ajustement traçable est créé automatiquement.')
                     ->modalSubmitActionLabel('Enregistrer l\'ajustement')
@@ -840,6 +844,12 @@ class ProductResource extends Resource
                     ->visible(fn () => \App\Filament\Pages\ImportProducts::canAccess())
                     ->url(fn () => \App\Filament\Pages\ImportProducts::getUrl()),
             ]);
+    }
+
+    /** Corriger une quantité : il faut « Gérer le stock » ou « Modifier les produits ». */
+    public static function canAdjustStock(): bool
+    {
+        return (bool) auth()->user()?->hasAnyPermission(['products.stock', 'products.edit']);
     }
 
     /** « TTC » ou « HT » sous un prix, seulement quand une TVA les distingue. */
