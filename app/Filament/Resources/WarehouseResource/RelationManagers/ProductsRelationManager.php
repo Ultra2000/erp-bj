@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\WarehouseResource\RelationManagers;
 
+use App\Filament\Resources\ProductResource;
 use App\Models\Product;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -9,6 +10,9 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Notifications\Notification;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 
 class ProductsRelationManager extends RelationManager
 {
@@ -64,6 +68,9 @@ class ProductsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
+        // Même règle que « Ajuster le stock » dans la liste des produits
+        $canAdjustStock = ProductResource::canAdjustStock();
+
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('code')
@@ -146,13 +153,24 @@ class ProductsRelationManager extends RelationManager
                         ->whereRaw('product_warehouse.quantity <= product_warehouse.reorder_point')),
             ])
             ->headerActions([
-                Tables\Actions\AttachAction::make()
+                Tables\Actions\Action::make('attach')
                     ->label('Ajouter produit')
-                    ->form(fn (Tables\Actions\AttachAction $action): array => [
-                        $action->getRecordSelect()
+                    ->icon('heroicon-o-plus')
+                    ->modalSubmitActionLabel('Ajouter')
+                    ->visible($canAdjustStock)
+                    ->form([
+                        Forms\Components\Select::make('product_id')
                             ->label('Produit')
+                            ->options(fn () => Product::where('company_id', $this->ownerRecord->company_id)
+                                ->orderBy('name')
+                                ->pluck('name', 'id'))
                             ->searchable()
-                            ->preload(),
+                            ->required()
+                            ->rule(fn (Forms\Get $get) => function (string $attribute, mixed $value, \Closure $fail) use ($get) {
+                                if ($this->stockRow((int) $value, $get('location_id'))->exists()) {
+                                    $fail('Ce produit est déjà à cet endroit : utilisez « Ajuster » pour changer sa quantité.');
+                                }
+                            }),
                         Forms\Components\Select::make('location_id')
                             ->label('Emplacement')
                             ->options(fn () => $this->ownerRecord->locations()
@@ -162,36 +180,41 @@ class ProductsRelationManager extends RelationManager
                         Forms\Components\TextInput::make('quantity')
                             ->label('Quantité initiale')
                             ->numeric()
+                            ->minValue(0)
                             ->required()
                             ->default(0),
                         Forms\Components\TextInput::make('min_quantity')
                             ->label('Stock minimum')
-                            ->numeric(),
+                            ->numeric()
+                            ->minValue(0),
                         Forms\Components\TextInput::make('reorder_point')
                             ->label('Point de réappro')
-                            ->numeric(),
+                            ->numeric()
+                            ->minValue(0),
                         Forms\Components\TextInput::make('reorder_quantity')
                             ->label('Quantité de réappro')
-                            ->numeric(),
+                            ->numeric()
+                            ->minValue(0),
                     ])
-                    ->mutateFormDataUsing(function (array $data): array {
-                        $data['company_id'] = filament()->getTenant()->id;
-                        $data['reserved_quantity'] = 0;
-                        return $data;
-                    })
-                    ->after(function (Product $record, array $data) {
-                        // Create initial stock movement
-                        $this->ownerRecord->adjustStock(
-                            $record->id,
-                            $data['quantity'],
-                            'initial',
-                            'Stock initial',
-                            $data['location_id'] ?? null
-                        );
+                    ->action(function (array $data) {
+                        DB::transaction(function () use ($data) {
+                            $this->ownerRecord->adjustStock(
+                                (int) $data['product_id'],
+                                (float) $data['quantity'],
+                                'initial',
+                                'Stock initial',
+                                $data['location_id'] ? (int) $data['location_id'] : null,
+                            );
+                            $this->stockRow((int) $data['product_id'], $data['location_id'])
+                                ->update(Arr::only($data, ['min_quantity', 'reorder_point', 'reorder_quantity']));
+                        });
+
+                        Notification::make()->title('Produit ajouté')->success()->send();
                     }),
                 Tables\Actions\Action::make('adjustStock')
                     ->label('Ajuster stock')
                     ->icon('heroicon-o-adjustments-horizontal')
+                    ->visible($canAdjustStock)
                     ->form([
                         Forms\Components\Select::make('product_id')
                             ->label('Produit')
@@ -255,7 +278,14 @@ class ProductsRelationManager extends RelationManager
                 Tables\Actions\Action::make('quickAdjust')
                     ->label('Ajuster')
                     ->icon('heroicon-o-adjustments-horizontal')
-                    ->form([
+                    ->visible($canAdjustStock)
+                    ->form(fn (Product $record) => [
+                        // Un produit rangé à plusieurs endroits a une ligne par endroit : on demande lequel
+                        Forms\Components\Select::make('location_id')
+                            ->label('Emplacement')
+                            ->options($places = $this->stockPlaces($record))
+                            ->visible(count($places) > 1)
+                            ->required(),
                         Forms\Components\TextInput::make('quantity')
                             ->label('Quantité (+/-)')
                             ->numeric()
@@ -273,7 +303,7 @@ class ProductsRelationManager extends RelationManager
                                 $data['quantity'],
                                 $type,
                                 $data['reason'],
-                                $record->pivot->location_id ?? null
+                                (int) ($data['location_id'] ?? $record->pivot->location_id) ?: null
                             );
 
                             Notification::make()
@@ -288,14 +318,31 @@ class ProductsRelationManager extends RelationManager
                                 ->send();
                         }
                     }),
-                Tables\Actions\DetachAction::make()
-                    ->label('Retirer'),
-            ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DetachBulkAction::make(),
-                ]),
             ])
             ->defaultSort('name');
+    }
+
+    /** Endroits de cet entrepôt où se trouve le produit, avec leur quantité ; 0 = sans emplacement. */
+    protected function stockPlaces(Product $product): array
+    {
+        return DB::table('product_warehouse')
+            ->leftJoin('warehouse_locations', 'warehouse_locations.id', '=', 'product_warehouse.location_id')
+            ->where('product_warehouse.warehouse_id', $this->ownerRecord->id)
+            ->where('product_warehouse.product_id', $product->id)
+            ->orderBy('product_warehouse.id')
+            ->get(['product_warehouse.location_id', 'product_warehouse.quantity', 'warehouse_locations.name'])
+            ->mapWithKeys(fn ($row) => [
+                (int) $row->location_id => ($row->name ?? 'Sans emplacement') . ' (stock : ' . number_format((float) $row->quantity, 0, ',', ' ') . ')',
+            ])
+            ->all();
+    }
+
+    /** Ligne de stock d'un produit à un endroit précis de cet entrepôt (sans emplacement par défaut). */
+    protected function stockRow(int $productId, mixed $locationId): Builder
+    {
+        return DB::table('product_warehouse')
+            ->where('warehouse_id', $this->ownerRecord->id)
+            ->where('product_id', $productId)
+            ->where('location_id', $locationId ?: null);
     }
 }
