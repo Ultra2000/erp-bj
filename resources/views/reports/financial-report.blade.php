@@ -1,500 +1,138 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Synthèse d'activité - {{ $startDate }} au {{ $endDate }}</title>
-    <style>
-        @page {
-            size: A4;
-            margin: 0;
-        }
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        body {
-            font-family: 'Inter', 'DejaVu Sans', Helvetica, Arial, sans-serif;
-            font-size: 10px;
-            color: #1e293b;
-            line-height: 1.4;
-            letter-spacing: 0.01em;
-            padding: 15mm 18mm;
-        }
-        .header {
-            text-align: center;
-            margin-bottom: 20px;
-            padding-bottom: 15px;
-            border-bottom: 3px solid #7c3aed;
-        }
-        .header h1 {
-            font-size: 22px;
-            color: #7c3aed;
-            margin-bottom: 5px;
-        }
-        .header .company {
-            font-size: 14px;
-            color: #666;
-            margin-bottom: 3px;
-        }
-        .header .period {
-            font-size: 12px;
-            color: #888;
-            background: #f3f4f6;
-            padding: 5px 15px;
-            border-radius: 20px;
-            display: inline-block;
-            margin-top: 5px;
-        }
-        .summary-box {
-            background: #f5f3ff;
-            color: #1e293b;
-            border: 1px solid #c4b5fd;
-            padding: 20px;
-            border-radius: 12px;
-            margin-bottom: 20px;
-        }
-        .summary-box h2 {
-            font-size: 12px;
-            color: #6d28d9;
-            margin-bottom: 10px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-        .summary-grid {
-            width: 100%;
-        }
-        .summary-grid td {
-            padding: 5px 10px;
-        }
-        .summary-value {
-            font-size: 15px;
-            font-weight: bold;
-            white-space: nowrap;
-        }
-        .summary-label {
-            font-size: 10px;
-            color: #64748b;
-        }
-        .profit-positive {
-            color: #16a34a;
-        }
-        .profit-negative {
-            color: #dc2626;
-        }
-        .section {
-            margin-bottom: 20px;
-        }
-        .section-title {
-            font-size: 13px;
-            font-weight: bold;
-            color: #7c3aed;
-            padding: 8px 12px;
-            background: #f3e8ff;
-            border-radius: 6px;
-            margin-bottom: 12px;
-        }
-        .data-grid {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        .data-grid th, .data-grid td {
-            padding: 10px 12px;
-            text-align: left;
-            border-bottom: 1px solid #e5e7eb;
-        }
-        .data-grid th {
-            background: #f9fafb;
-            font-weight: 600;
-            color: #374151;
-            font-size: 9px;
-            text-transform: uppercase;
-        }
-        .data-grid .right {
-            text-align: right;
-        }
-        .data-grid .center {
-            text-align: center;
-        }
-        .data-grid .total-row {
-            background: #f3f4f6;
-            font-weight: bold;
-        }
-        .data-grid .total-row td {
-            border-top: 2px solid #7c3aed;
-        }
-        .two-col {
-            width: 100%;
-        }
-        .two-col td {
-            width: 48%;
-            vertical-align: top;
-            padding: 0 5px;
-        }
-        .card {
-            background: #f9fafb;
-            border: 1px solid #e5e7eb;
-            border-radius: 8px;
-            padding: 15px;
-            margin-bottom: 15px;
-        }
-        .card-title {
-            font-size: 11px;
-            font-weight: bold;
-            color: #374151;
-            margin-bottom: 10px;
-            padding-bottom: 5px;
-            border-bottom: 1px solid #e5e7eb;
-        }
-        .card-value {
-            font-size: 18px;
-            font-weight: bold;
-            color: #7c3aed;
-        }
-        .card-sub {
-            font-size: 9px;
-            color: #6b7280;
-        }
-        .highlight-green {
-            color: #10b981;
-        }
-        .highlight-red {
-            color: #ef4444;
-        }
-        .highlight-blue {
-            color: #3b82f6;
-        }
-        .tva-box {
-            background: #fef3c7;
-            border: 1px solid #f59e0b;
-            border-radius: 8px;
-            padding: 15px;
-            margin-top: 15px;
-        }
-        .tva-box h3 {
-            color: #92400e;
-            font-size: 11px;
-            margin-bottom: 10px;
-        }
-        .tva-grid td {
-            padding: 5px 10px;
-        }
-        .footer {
-            margin-top: 30px;
-            padding-top: 15px;
-            border-top: 1px solid #e5e7eb;
-            text-align: center;
-            font-size: 8px;
-            color: #9ca3af;
-        }
-        .month-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 9px;
-        }
-        .month-table th, .month-table td {
-            padding: 6px 8px;
-            border: 1px solid #e5e7eb;
-            text-align: center;
-        }
-        .month-table th {
-            background: #7c3aed;
-            color: white;
-        }
-        .month-table .positive {
-            color: #10b981;
-        }
-        .month-table .negative {
-            color: #ef4444;
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <h1>SYNTHÈSE D'ACTIVITÉ</h1>
-        <div class="company">{{ $company->name ?? 'Entreprise' }}</div>
-        <div class="period">Du {{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }} au {{ \Carbon\Carbon::parse($endDate)->format('d/m/Y') }}</div>
-    </div>
+@extends('reports.layout', ['title' => 'Synthèse d\'activité'])
 
-    {{-- Résumé principal --}}
-    <div class="summary-box">
-        <h2>Résultat de la période</h2>
-        <table class="summary-grid">
-            <tr>
-                <td width="20%">
-                    <div class="summary-value highlight-green">{{ number_format($summary['revenue'], 0, ',', ' ') }} FCFA</div>
-                    <div class="summary-label">Chiffre d'affaires HT</div>
-                </td>
-                <td width="20%">
-                    <div class="summary-value highlight-red">{{ number_format($summary['expenses'], 0, ',', ' ') }} FCFA</div>
-                    <div class="summary-label">Achats HT</div>
-                </td>
-                <td width="20%">
-                    <div class="summary-value {{ $summary['gross_profit'] >= 0 ? 'profit-positive' : 'profit-negative' }}">
-                        {{ number_format($summary['gross_profit'], 0, ',', ' ') }} FCFA
-                    </div>
-                    <div class="summary-label">Ventes − achats ({{ $summary['margin_percent'] }}%)</div>
-                </td>
-                <td width="20%">
-                    <div class="summary-value highlight-red">{{ number_format($summary['other_expenses'], 0, ',', ' ') }} FCFA</div>
-                    <div class="summary-label">Dépenses</div>
-                </td>
-                <td width="20%">
-                    <div class="summary-value {{ $summary['net_result'] >= 0 ? 'profit-positive' : 'profit-negative' }}">
-                        {{ number_format($summary['net_result'], 0, ',', ' ') }} FCFA
-                    </div>
-                    <div class="summary-label">Résultat simplifié</div>
-                </td>
-            </tr>
-        </table>
-    </div>
+@php
+    $money = fn ($v) => \App\Support\Num::money($v, $company->currency);
+    $amount = fn ($v) => \App\Support\Num::amount($v);
+    $tone = fn ($v) => $v >= 0 ? 'pos' : 'neg';
+    $monthNames = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+    $totalPayments = $salesByPayment->sum('total');
+    $credit = $summary['tva_to_pay'] < 0;
+@endphp
 
-    {{-- Détails Ventes et Achats --}}
-    <table class="two-col">
-        <tr>
-            <td>
-                <div class="section-title">Ventes</div>
-                <div class="card">
-                    <table class="data-grid">
-                        <tr>
-                            <td>Nombre de ventes</td>
-                            <td class="right"><strong>{{ number_format($sales['count']) }}</strong></td>
-                        </tr>
-                        @if($sales['credit_notes_count'] > 0)
-                        <tr>
-                            <td>Avoirs déduits ({{ $sales['credit_notes_count'] }})</td>
-                            <td class="right highlight-red">−{{ number_format($sales['credit_notes_ttc'], 0, ',', ' ') }} FCFA TTC</td>
-                        </tr>
-                        @endif
-                        <tr>
-                            <td>Total HT</td>
-                            <td class="right highlight-green"><strong>{{ number_format($sales['total_ht'], 0, ',', ' ') }} FCFA</strong></td>
-                        </tr>
-                        <tr>
-                            <td>TVA collectée</td>
-                            <td class="right">{{ number_format($sales['total_tva'], 0, ',', ' ') }} FCFA</td>
-                        </tr>
-                        @if(($sales['total_aib'] ?? 0) > 0)
-                        <tr>
-                            <td>AIB retenu</td>
-                            <td class="right" style="color: #f59e0b;">{{ number_format($sales['total_aib'], 0, ',', ' ') }} FCFA</td>
-                        </tr>
-                        @endif
-                        <tr class="total-row">
-                            <td>Total TTC</td>
-                            <td class="right"><strong>{{ number_format($sales['total_ttc'], 0, ',', ' ') }} FCFA</strong></td>
-                        </tr>
-                    </table>
-                </div>
-            </td>
-            <td>
-                <div class="section-title">Achats</div>
-                <div class="card">
-                    <table class="data-grid">
-                        <tr>
-                            <td>Nombre d'achats</td>
-                            <td class="right"><strong>{{ number_format($purchases['count']) }}</strong></td>
-                        </tr>
-                        <tr>
-                            <td>Total HT</td>
-                            <td class="right highlight-red"><strong>{{ number_format($purchases['total_ht'], 0, ',', ' ') }} FCFA</strong></td>
-                        </tr>
-                        <tr>
-                            <td>TVA déductible</td>
-                            <td class="right">{{ number_format($purchases['total_tva'], 0, ',', ' ') }} FCFA</td>
-                        </tr>
-                        <tr class="total-row">
-                            <td>Total TTC</td>
-                            <td class="right"><strong>{{ number_format($purchases['total_ttc'], 0, ',', ' ') }} FCFA</strong></td>
-                        </tr>
-                    </table>
-                </div>
-            </td>
-        </tr>
-    </table>
+@section('meta')
+    @include('reports.partials.period', ['from' => $startDate, 'to' => $endDate])
+@endsection
 
-    {{-- TVA --}}
-    <div class="tva-box">
-        <h3>Synthèse TVA</h3>
-        <table class="tva-grid">
-            <tr>
-                <td width="25%">
-                    <div class="card-sub">TVA collectée (ventes)</div>
-                    <div style="font-size: 14px; font-weight: bold; color: #10b981;">{{ number_format($summary['tva_collected'], 0, ',', ' ') }} FCFA</div>
-                </td>
-                <td width="25%">
-                    <div class="card-sub">TVA déductible (achats)</div>
-                    <div style="font-size: 14px; font-weight: bold; color: #ef4444;">{{ number_format($summary['tva_deductible'], 0, ',', ' ') }} FCFA</div>
-                </td>
-                <td width="25%">
-                    <div class="card-sub">TVA à reverser</div>
-                    <div style="font-size: 14px; font-weight: bold; color: {{ $summary['tva_to_pay'] >= 0 ? '#7c3aed' : '#10b981' }};">
-                        {{ number_format($summary['tva_to_pay'], 0, ',', ' ') }} FCFA
-                        @if($summary['tva_to_pay'] < 0)
-                            (crédit)
-                        @endif
-                    </div>
-                </td>
-                @if(($summary['total_aib'] ?? 0) > 0)
-                <td width="25%">
-                    <div class="card-sub">AIB retenu (ventes)</div>
-                    <div style="font-size: 14px; font-weight: bold; color: #f59e0b;">{{ number_format($summary['total_aib'], 0, ',', ' ') }} FCFA</div>
-                </td>
+@section('content')
+    @include('reports.partials.cards', ['cards' => [
+        ['label' => 'Chiffre d\'affaires HT', 'value' => $money($summary['revenue'])],
+        ['label' => 'Achats HT', 'value' => $money($summary['expenses'])],
+        ['label' => 'Ventes − achats', 'value' => $money($summary['gross_profit']), 'tone' => $tone($summary['gross_profit']), 'sub' => \App\Support\Num::percent($summary['margin_percent']) . ' du CA'],
+        ['label' => 'Dépenses', 'value' => $money($summary['other_expenses'])],
+        ['label' => 'Résultat simplifié', 'value' => $money($summary['net_result']), 'tone' => $tone($summary['net_result'])],
+    ]])
+
+    <table class="cols"><tr>
+        <td class="left">
+            <div class="section-title">Ventes</div>
+            <table class="data">
+                <tr><td>Nombre de ventes</td><td class="text-right">{{ $amount($sales['count']) }}</td></tr>
+                @if($sales['credit_notes_count'] > 0)
+                <tr><td>Avoirs déduits ({{ $sales['credit_notes_count'] }})</td><td class="text-right neg">−{{ $money($sales['credit_notes_ttc']) }} TTC</td></tr>
                 @endif
-            </tr>
-        </table>
-    </div>
+                <tr><td>Total HT</td><td class="text-right">{{ $money($sales['total_ht']) }}</td></tr>
+                <tr><td>TVA collectée</td><td class="text-right">{{ $money($sales['total_tva']) }}</td></tr>
+                @if($sales['has_specific'])
+                <tr><td>Taxe spécifique</td><td class="text-right">{{ $money($sales['total_specific']) }}</td></tr>
+                @endif
+                @if($sales['has_aib'])
+                <tr><td>AIB retenu</td><td class="text-right">{{ $money($sales['total_aib']) }}</td></tr>
+                @endif
+                <tr class="total"><td>Total TTC</td><td class="text-right">{{ $money($sales['total_ttc']) }}</td></tr>
+            </table>
+        </td>
+        <td class="right">
+            <div class="section-title">Achats</div>
+            <table class="data">
+                <tr><td>Nombre d'achats</td><td class="text-right">{{ $amount($purchases['count']) }}</td></tr>
+                <tr><td>Total HT</td><td class="text-right">{{ $money($purchases['total_ht']) }}</td></tr>
+                <tr><td>TVA déductible</td><td class="text-right">{{ $money($purchases['total_tva']) }}</td></tr>
+                <tr class="total"><td>Total TTC</td><td class="text-right">{{ $money($purchases['total_ttc']) }}</td></tr>
+            </table>
+        </td>
+    </tr></table>
 
-    {{-- Évolution mensuelle --}}
+    <div class="section-title">TVA et stock</div>
+    @include('reports.partials.cards', ['cards' => [
+        ['label' => 'TVA collectée', 'value' => $money($summary['tva_collected'])],
+        ['label' => 'TVA déductible', 'value' => $money($summary['tva_deductible'])],
+        ['label' => $credit ? 'Crédit de TVA' : 'TVA à reverser', 'value' => $money(abs($summary['tva_to_pay'])), 'tone' => $credit ? 'pos' : 'neg'],
+        ['label' => 'Stock au prix d\'achat HT', 'value' => $money($stockValue['achat']), 'sub' => 'stock réel aujourd\'hui'],
+        ['label' => 'Stock au prix de vente TTC', 'value' => $money($stockValue['vente']), 'sub' => 'stock réel aujourd\'hui'],
+    ]])
+
     @if(count($months) > 0)
-    <div class="section" style="margin-top: 20px;">
-        <div class="section-title">Évolution mensuelle (TTC)</div>
-        <table class="month-table">
-            <thead>
-                <tr>
-                    <th>Mois</th>
-                    <th>Ventes (nb)</th>
-                    <th>Ventes (FCFA)</th>
-                    <th>Achats (nb)</th>
-                    <th>Achats (FCFA)</th>
-                    <th>Dépenses (FCFA)</th>
-                    <th>Solde</th>
-                </tr>
-            </thead>
-            <tbody>
-                @php
-                    $monthNames = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
-                @endphp
-                @foreach($months as $m)
-                    @php
-                        $result = $m['sales_total'] - $m['purchases_total'] - $m['expenses_total'];
-                    @endphp
-                    <tr>
-                        <td><strong>{{ $monthNames[(int) $m['month']] ?? $m['month'] }} {{ $m['year'] }}</strong></td>
-                        <td>{{ $m['sales_count'] }}</td>
-                        <td class="positive">{{ number_format($m['sales_total'], 0, ',', ' ') }} FCFA</td>
-                        <td>{{ $m['purchases_count'] }}</td>
-                        <td class="negative">{{ number_format($m['purchases_total'], 0, ',', ' ') }} FCFA</td>
-                        <td class="negative">{{ number_format($m['expenses_total'], 0, ',', ' ') }} FCFA</td>
-                        <td class="{{ $result >= 0 ? 'positive' : 'negative' }}"><strong>{{ number_format($result, 0, ',', ' ') }} FCFA</strong></td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </div>
-    @endif
-
-    {{-- Top clients et fournisseurs --}}
-    <table class="two-col" style="margin-top: 20px;">
-        <tr>
-            <td>
-                @if($topCustomers->count() > 0)
-                <div class="section-title">Top 10 Clients</div>
-                <table class="data-grid">
-                    <thead>
-                        <tr>
-                            <th>Client</th>
-                            <th class="center">Commandes</th>
-                            <th class="right">Total</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($topCustomers as $customer)
-                        <tr>
-                            <td>{{ Str::limit($customer->name, 25) }}</td>
-                            <td class="center">{{ $customer->orders_count }}</td>
-                            <td class="right highlight-green">{{ number_format($customer->total_amount, 0, ',', ' ') }} FCFA</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-                @endif
-            </td>
-            <td>
-                @if($topSuppliers->count() > 0)
-                <div class="section-title">Top 10 Fournisseurs</div>
-                <table class="data-grid">
-                    <thead>
-                        <tr>
-                            <th>Fournisseur</th>
-                            <th class="center">Commandes</th>
-                            <th class="right">Total</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($topSuppliers as $supplier)
-                        <tr>
-                            <td>{{ Str::limit($supplier->name, 25) }}</td>
-                            <td class="center">{{ $supplier->orders_count }}</td>
-                            <td class="right highlight-red">{{ number_format($supplier->total_amount, 0, ',', ' ') }} FCFA</td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-                @endif
-            </td>
-        </tr>
-    </table>
-
-    {{-- Valeur du stock --}}
-    <div class="section" style="margin-top: 20px;">
-        <div class="section-title">Valorisation du Stock</div>
-        <table class="two-col">
+    <div class="section-title">Évolution mensuelle (TTC, en {{ \App\Support\Num::currency($company->currency) }})</div>
+    <table class="data">
+        <thead><tr>
+            <th>Mois</th>
+            <th class="text-right">Nb ventes</th>
+            <th class="text-right">Ventes</th>
+            <th class="text-right">Nb achats</th>
+            <th class="text-right">Achats</th>
+            <th class="text-right">Dépenses</th>
+            <th class="text-right">Solde</th>
+        </tr></thead>
+        <tbody>
+            @foreach($months as $m)
+            @php $result = $m['sales_total'] - $m['purchases_total'] - $m['expenses_total']; @endphp
             <tr>
-                <td>
-                    <div class="card">
-                        <div class="card-title">Valeur au prix d'achat</div>
-                        <div class="card-value highlight-blue">{{ number_format($stockValue['achat'], 0, ',', ' ') }} FCFA</div>
-                        <div class="card-sub">Coût d'acquisition du stock actuel</div>
-                    </div>
-                </td>
-                <td>
-                    <div class="card">
-                        <div class="card-title">Valeur au prix de vente</div>
-                        <div class="card-value highlight-green">{{ number_format($stockValue['vente'], 0, ',', ' ') }} FCFA</div>
-                        <div class="card-sub">Potentiel de chiffre d'affaires</div>
-                    </div>
-                </td>
+                <td class="bold">{{ $monthNames[(int) $m['month']] ?? $m['month'] }} {{ $m['year'] }}</td>
+                <td class="text-right">{{ $amount($m['sales_count']) }}</td>
+                <td class="text-right">{{ $amount($m['sales_total']) }}</td>
+                <td class="text-right">{{ $amount($m['purchases_count']) }}</td>
+                <td class="text-right">{{ $amount($m['purchases_total']) }}</td>
+                <td class="text-right">{{ $amount($m['expenses_total']) }}</td>
+                <td class="text-right bold {{ $tone($result) }}">{{ $amount($result) }}</td>
             </tr>
-        </table>
-    </div>
-
-    {{-- Ventes par mode de paiement --}}
-    @if($salesByPayment->count() > 0)
-    <div class="section" style="margin-top: 15px;">
-        <div class="section-title">Répartition par mode de paiement</div>
-        <table class="data-grid">
-            <thead>
-                <tr>
-                    <th>Mode de paiement</th>
-                    <th class="center">Nombre</th>
-                    <th class="right">Montant</th>
-                    <th class="right">%</th>
-                </tr>
-            </thead>
-            <tbody>
-                @php
-                    $totalPayments = $salesByPayment->sum('total');
-                @endphp
-                @foreach($salesByPayment as $payment)
-                <tr>
-                    <td>{{ $payment->label }}</td>
-                    <td class="center">{{ $payment->count }}</td>
-                    <td class="right">{{ number_format($payment->total, 0, ',', ' ') }} FCFA</td>
-                    <td class="right">{{ $totalPayments > 0 ? number_format(($payment->total / $totalPayments) * 100, 1) : 0 }}%</td>
-                </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </div>
+            @endforeach
+        </tbody>
+    </table>
     @endif
 
-    <div class="footer">
-        {{ $company->name ?? 'GestStock' }} - {{ $company->getTaxIdLabel() }} : {{ $company->tax_number ?? 'N/A' }}<br>
-        Synthèse d'activité générée le @dt($generatedAt) - Document à usage interne, ne remplace pas un bilan comptable.<br>
-        Résultat simplifié : ventes − achats − dépenses de la période, sans tenir compte de la variation du stock.
-    </div>
-</body>
-</html>
+    @if($salesByPayment->count() > 0)
+    <div class="section-title">Répartition par mode de paiement</div>
+    <table class="data">
+        <thead><tr>
+            <th style="width:40%;">Mode de paiement</th>
+            <th style="width:15%;" class="text-right">Nombre</th>
+            <th style="width:30%;" class="text-right">Montant TTC</th>
+            <th style="width:15%;" class="text-right">Part</th>
+        </tr></thead>
+        <tbody>
+            @foreach($salesByPayment as $payment)
+            <tr>
+                <td>{{ $payment->label }}</td>
+                <td class="text-right">{{ $payment->count }}</td>
+                <td class="text-right">{{ $money($payment->total) }}</td>
+                <td class="text-right">{{ \App\Support\Num::percent($totalPayments > 0 ? $payment->total / $totalPayments * 100 : 0) }}</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
 
+    <table class="cols"><tr>
+        @foreach([['Top 10 clients', 'Client', 'Ventes', $topCustomers, 'left'], ['Top 10 fournisseurs', 'Fournisseur', 'Achats', $topSuppliers, 'right']] as [$heading, $who, $what, $people, $side])
+        <td class="{{ $side }}">
+            @if($people->count() > 0)
+            <div class="section-title">{{ $heading }}</div>
+            <table class="data">
+                <thead><tr><th>{{ $who }}</th><th class="text-right">{{ $what }}</th><th class="text-right">Total TTC</th></tr></thead>
+                <tbody>
+                    @foreach($people as $person)
+                    <tr>
+                        <td>{{ $person->name }}</td>
+                        <td class="text-right">{{ $person->orders_count }}</td>
+                        <td class="text-right">{{ $money($person->total_amount) }}</td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            @endif
+        </td>
+        @endforeach
+    </tr></table>
+
+    <div class="note">Document à usage interne : il ne remplace pas un bilan comptable. Résultat simplifié = ventes − achats − dépenses de la période, sans tenir compte de la variation du stock.</div>
+@endsection

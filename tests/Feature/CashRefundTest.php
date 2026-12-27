@@ -235,8 +235,8 @@ it('affiche les remboursements dans les rapports de caisse', function () {
         ->and($captured['sales'])->toHaveCount(2)
         ->and((float) $captured['paymentStats']->get('cash')->total)->toBe(4000.0);
 
-    $html = preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(view('reports.cash-session', $captured)->render())));
-    expect($html)->toContain('Rendu aux clients (avoirs)')->toContain($note->invoice_number)->toContain('= Attendu en caisse 24 000,00 FCFA');
+    $html = preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(str_replace('<', ' <', view('reports.cash-session', $captured)->render()))));
+    expect($html)->toContain('Rendu aux clients (avoirs)')->toContain($note->invoice_number)->toContain('= Attendu en caisse 24 000 FCFA');
 
     ob_start();
     app(CashReportController::class)->exportExcel($request, $session->id)->sendContent();

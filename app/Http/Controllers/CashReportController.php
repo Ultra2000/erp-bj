@@ -7,7 +7,7 @@ use App\Models\Sale;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\Pdf\ReportPdf;
 
 class CashReportController extends Controller
 {
@@ -220,7 +220,7 @@ class CashReportController extends Controller
 
         $company = \App\Models\Company::find($companyId);
 
-        $pdf = Pdf::loadView('reports.cash-session', [
+        $pdf = ReportPdf::make('reports.cash-session', [
             'session' => $session,
             'sales' => $sales,
             'creditedIds' => $creditedIds->intersect($sales->modelKeys()),

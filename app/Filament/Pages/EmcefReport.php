@@ -4,6 +4,10 @@ namespace App\Filament\Pages;
 
 use App\Models\Sale;
 use App\Models\Purchase;
+use App\Support\DateHelper;
+use App\Support\Num;
+use App\Support\Pdf\ReportList;
+use App\Support\Pdf\ReportPdf;
 use Filament\Pages\Page;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -15,7 +19,6 @@ use Filament\Tables\Table;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Actions\Action;
 use Illuminate\Support\Facades\DB;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class EmcefReport extends Page implements HasForms, HasTable
 {
@@ -34,8 +37,8 @@ class EmcefReport extends Page implements HasForms, HasTable
 
     public function mount(): void
     {
-        $this->selectedYear = (int) now()->year;
-        $this->selectedMonth = (int) now()->month;
+        $this->selectedYear = DateHelper::now()->year;
+        $this->selectedMonth = DateHelper::now()->month;
     }
 
     protected static function isCashierUser(): bool
@@ -65,6 +68,14 @@ class EmcefReport extends Page implements HasForms, HasTable
         return Filament::getTenant()?->id;
     }
 
+    /** Le mois choisi, à l'heure du Bénin, converti en UTC pour la base. */
+    private function monthBounds(): array
+    {
+        $first = \Illuminate\Support\Carbon::create($this->selectedYear, $this->selectedMonth, 1);
+
+        return DateHelper::utcBounds($first->toDateString(), $first->copy()->endOfMonth()->toDateString());
+    }
+
     /**
      * Récupère les statistiques du mois sélectionné
      */
@@ -74,8 +85,7 @@ class EmcefReport extends Page implements HasForms, HasTable
         
         $query = Sale::withoutGlobalScopes()
             ->where('company_id', $companyId)
-            ->whereYear('created_at', $this->selectedYear)
-            ->whereMonth('created_at', $this->selectedMonth)
+            ->whereBetween('created_at', $this->monthBounds())
             ->where('emcef_status', 'certified');
 
         // Totaux généraux
@@ -98,8 +108,7 @@ class EmcefReport extends Page implements HasForms, HasTable
         // Ventilation par groupe de taxe (A, B, etc.)
         $vatBreakdown = Sale::withoutGlobalScopes()
             ->where('sales.company_id', $companyId)
-            ->whereYear('sales.created_at', $this->selectedYear)
-            ->whereMonth('sales.created_at', $this->selectedMonth)
+            ->whereBetween('sales.created_at', $this->monthBounds())
             ->where('sales.emcef_status', 'certified')
             ->where('sales.type', '!=', 'credit_note')
             ->join('sale_items', 'sales.id', '=', 'sale_items.sale_id')
@@ -117,8 +126,7 @@ class EmcefReport extends Page implements HasForms, HasTable
         // Ventilation par mode de paiement
         $paymentBreakdown = Sale::withoutGlobalScopes()
             ->where('company_id', $companyId)
-            ->whereYear('created_at', $this->selectedYear)
-            ->whereMonth('created_at', $this->selectedMonth)
+            ->whereBetween('created_at', $this->monthBounds())
             ->where('emcef_status', 'certified')
             ->where('type', '!=', 'credit_note')
             ->select(
@@ -141,8 +149,7 @@ class EmcefReport extends Page implements HasForms, HasTable
         // ===== TVA DÉDUCTIBLE (Achats) =====
         $purchaseQuery = Purchase::withoutGlobalScopes()
             ->where('company_id', $companyId)
-            ->whereYear('created_at', $this->selectedYear)
-            ->whereMonth('created_at', $this->selectedMonth)
+            ->whereBetween('created_at', $this->monthBounds())
             ->where('status', 'completed');
 
         $totalPurchases = (clone $purchaseQuery)->count();
@@ -153,8 +160,7 @@ class EmcefReport extends Page implements HasForms, HasTable
         // Ventilation TVA déductible par taux
         $vatDeductibleBreakdown = Purchase::withoutGlobalScopes()
             ->where('purchases.company_id', $companyId)
-            ->whereYear('purchases.created_at', $this->selectedYear)
-            ->whereMonth('purchases.created_at', $this->selectedMonth)
+            ->whereBetween('purchases.created_at', $this->monthBounds())
             ->where('purchases.status', 'completed')
             ->join('purchase_items', 'purchases.id', '=', 'purchase_items.purchase_id')
             ->select(
@@ -211,8 +217,7 @@ class EmcefReport extends Page implements HasForms, HasTable
             ->query(
                 Sale::withoutGlobalScopes()
                     ->where('company_id', $this->getCompanyId())
-                    ->whereYear('created_at', $this->selectedYear)
-                    ->whereMonth('created_at', $this->selectedMonth)
+                    ->whereBetween('created_at', $this->monthBounds())
                     ->where('emcef_status', 'certified')
             )
             ->columns([
@@ -269,20 +274,46 @@ class EmcefReport extends Page implements HasForms, HasTable
         
         $invoices = Sale::withoutGlobalScopes()
             ->where('company_id', $this->getCompanyId())
-            ->whereYear('created_at', $this->selectedYear)
-            ->whereMonth('created_at', $this->selectedMonth)
+            ->whereBetween('created_at', $this->monthBounds())
             ->where('emcef_status', 'certified')
             ->with('customer')
             ->orderBy('emcef_certified_at')
             ->get();
 
-        $pdf = Pdf::loadView('reports.emcef-monthly', [
+        $rows = $invoices->map(function (Sale $invoice) {
+            $sign = $invoice->reportSign();
+            $amount = fn ($value) => Num::amount($sign === -1 ? -abs((float) $value) : $value);
+
+            return [
+                ['text' => $invoice->invoice_number, 'bold' => true],
+                ['text' => $sign === -1 ? 'Avoir' : 'Facture', 'tone' => $sign === -1 ? 'neg' : null],
+                $invoice->customer?->name ?? '—',
+                (string) $invoice->emcef_nim,
+                $amount($invoice->total_ht),
+                $amount($invoice->total_vat),
+                ['text' => $amount($invoice->total), 'bold' => true],
+                DateHelper::fmt($invoice->emcef_certified_at, 'd/m/Y H:i'),
+            ];
+        });
+
+        $pdf = ReportPdf::make('reports.emcef-monthly', [
             'stats' => $stats,
             'company' => $company,
-            'invoices' => $invoices,
             'year' => $this->selectedYear,
             'month' => $this->selectedMonth,
             'monthName' => $this->getMonthName($this->selectedMonth),
+            'lists' => [new ReportList('Détail des factures certifiées (' . $invoices->count() . ')', [
+                ['label' => 'N° facture', 'width' => 16],
+                ['label' => 'Type', 'width' => 8],
+                ['label' => 'Client', 'width' => 18],
+                ['label' => 'NIM', 'width' => 13],
+                ['label' => 'HT', 'width' => 11, 'align' => 'right'],
+                ['label' => 'TVA', 'width' => 10, 'align' => 'right'],
+                ['label' => 'TTC', 'width' => 11, 'align' => 'right'],
+                ['label' => 'Certifiée le', 'width' => 13, 'align' => 'right'],
+            ], $rows, [
+                'TOTAUX', '', '', '', Num::amount($stats['net_ht']), Num::amount($stats['net_vat']), Num::amount($stats['net_ttc']), '',
+            ], 'Aucune facture certifiée ce mois-ci.')],
         ]);
 
         return response()->streamDownload(

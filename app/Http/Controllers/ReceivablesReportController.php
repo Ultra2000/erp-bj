@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Filament\Pages\CreancesClients;
 use App\Models\Company;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\Pdf\ReportPdf;
 use Illuminate\Http\Request;
 
 class ReceivablesReportController extends Controller
@@ -30,13 +30,13 @@ class ReceivablesReportController extends Controller
         $total = collect($debtors)->sum('debt_total');
         $totalInvoices = collect($debtors)->sum('debt_count');
 
-        $pdf = Pdf::loadView('reports.receivables', [
+        $pdf = ReportPdf::make('reports.receivables', [
             'company' => $company,
             'debtors' => $debtors,
             'total' => $total,
             'totalInvoices' => $totalInvoices,
             'generatedAt' => now(),
-        ])->setPaper('a4', 'portrait');
+        ]);
 
         return $pdf->stream('creances-clients-' . now()->format('Y-m-d') . '.pdf');
     }

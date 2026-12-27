@@ -1,480 +1,157 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rapport de Caisse - @dt($session->opened_at, 'd/m/Y')</title>
-    <style>
-        @page { size: A4; margin: 0; }
+@extends('reports.layout', ['title' => 'Rapport de caisse'])
 
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        body {
-            font-family: 'Inter', 'DejaVu Sans', Helvetica, Arial, sans-serif;
-            font-size: 11px;
-            color: #1e293b;
-            line-height: 1.4;
-            letter-spacing: 0.01em;
-            padding: 15mm 18mm;
-        }
-        .container {
-            padding: 0;
-        }
-        .header {
-            text-align: center;
-            margin-bottom: 25px;
-            border-bottom: 2px solid #7c3aed;
-            padding-bottom: 15px;
-        }
-        .header h1 {
-            font-size: 22px;
-            color: #7c3aed;
-            margin-bottom: 5px;
-        }
-        .header .company {
-            font-size: 14px;
-            color: #666;
-        }
-        .header .date {
-            font-size: 12px;
-            color: #888;
-            margin-top: 5px;
-        }
-        .section {
-            margin-bottom: 20px;
-        }
-        .section-title {
-            font-size: 14px;
-            font-weight: bold;
-            color: #7c3aed;
-            padding: 8px 12px;
-            background: #f3e8ff;
-            border-radius: 5px;
-            margin-bottom: 12px;
-        }
-        .info-grid {
-            display: table;
-            width: 100%;
-        }
-        .info-row {
-            display: table-row;
-        }
-        .info-label, .info-value {
-            display: table-cell;
-            padding: 6px 10px;
-            border-bottom: 1px solid #eee;
-        }
-        .info-label {
-            width: 40%;
-            color: #666;
-            font-weight: 500;
-        }
-        .info-value {
-            text-align: right;
-            font-weight: bold;
-        }
-        .highlight {
-            background: #f9fafb;
-        }
-        .payment-grid {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 15px;
-        }
-        .payment-grid th, .payment-grid td {
-            padding: 10px;
-            text-align: left;
-            border-bottom: 1px solid #e5e7eb;
-        }
-        .payment-grid th {
-            background: #f9fafb;
-            font-weight: 600;
-            color: #374151;
-        }
-        .payment-grid .amount {
-            text-align: right;
-            font-weight: bold;
-        }
-        .payment-grid .count {
-            text-align: center;
-            color: #666;
-        }
-        table.sales {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 10px;
-        }
-        table.sales th, table.sales td {
-            padding: 6px 8px;
-            text-align: left;
-            border-bottom: 1px solid #e5e7eb;
-        }
-        table.sales th {
-            background: #f9fafb;
-            font-weight: 600;
-        }
-        table.sales .right {
-            text-align: right;
-        }
-        table.sales .center {
-            text-align: center;
-        }
-        .summary-box {
-            background-color: #7c3aed; /* pas de dégradé : le moteur PDF ne l'affiche pas */
-            color: white;
-            padding: 15px;
-            border-radius: 8px;
-            margin: 20px 0;
-        }
-        .summary-box h3 {
-            font-size: 13px;
-            margin-bottom: 10px;
-            opacity: 0.9;
-        }
-        .summary-box .total {
-            font-size: 28px;
-            font-weight: bold;
-        }
-        .summary-box .sub {
-            font-size: 11px;
-            opacity: 0.8;
-            margin-top: 5px;
-        }
-        .two-col {
-            width: 100%;
-        }
-        .two-col td {
-            width: 50%;
-            vertical-align: top;
-            padding-right: 10px;
-        }
-        .two-col td:last-child {
-            padding-right: 0;
-            padding-left: 10px;
-        }
-        .status-open {
-            color: #059669;
-            background: #d1fae5;
-            padding: 2px 8px;
-            border-radius: 10px;
-            font-size: 10px;
-        }
-        .status-closed {
-            color: #dc2626;
-            background: #fee2e2;
-            padding: 2px 8px;
-            border-radius: 10px;
-            font-size: 10px;
-        }
-        .difference-positive {
-            color: #059669;
-        }
-        .difference-negative {
-            color: #dc2626;
-        }
-        .footer {
-            margin-top: 30px;
-            text-align: center;
-            font-size: 10px;
-            color: #888;
-            border-top: 1px solid #eee;
-            padding-top: 15px;
-        }
-        .top-products {
-            margin-top: 10px;
-        }
-        .top-products li {
-            padding: 5px 0;
-            border-bottom: 1px dotted #ddd;
-            list-style: none;
-        }
-        .top-products .name {
-            display: inline-block;
-            width: 60%;
-        }
-        .top-products .qty {
-            display: inline-block;
-            width: 15%;
-            text-align: center;
-        }
-        .top-products .amount {
-            display: inline-block;
-            width: 25%;
-            text-align: right;
-            font-weight: bold;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>RAPPORT DE CAISSE</h1>
-            @if($company)
-                <div class="company">{{ $company->name }}</div>
-            @endif
-            <div class="date">@dt($session->opened_at, 'd/m/Y') - 
-                @if($session->closed_at)
-                    <span class="status-closed">Session clôturée</span>
-                @else
-                    <span class="status-open">Session en cours</span>
+@php
+    $money = fn ($v) => \App\Support\Num::money($v, $company?->currency);
+    $cashRefunded = isset($refunds) ? (float) $refunds->where('payment_method', 'cash')->sum('amount') : 0;
+    $share = fn ($v) => \App\Support\Num::percent($session->total_sales > 0 ? $v / $session->total_sales * 100 : 0);
+    $methods = ['cash' => 'Espèces', 'card' => 'Carte bancaire', 'mobile' => 'Paiement mobile', 'mixed' => 'Mixte'];
+    $short = fn ($method, $other) => ['cash' => 'Espèces', 'card' => 'Carte', 'mobile' => 'Mobile'][$method] ?? $other;
+@endphp
+
+@section('meta')
+    <div class="doc-line">Session du @dt($session->opened_at, 'd/m/Y')</div>
+    <div class="doc-line bold {{ $session->closed_at ? '' : 'pos' }}">{{ $session->closed_at ? 'Session clôturée' : 'Session en cours' }}</div>
+@endsection
+
+@section('content')
+    @include('reports.partials.cards', ['cards' => [
+        ['label' => 'Total des transactions', 'value' => $money($session->total_sales), 'sub' => isset($collections) && $collections->count() > 0 ? 'dont ' . $sales->count() . ' vente(s) et ' . $collections->unique('payable_id')->count() . ' encaissement(s)' : ''],
+        ['label' => 'Transactions', 'value' => $session->sales_count],
+        $session->sales_count > 0 ? ['label' => 'Panier moyen', 'value' => $money($session->total_sales / $session->sales_count)] : null,
+        ['label' => 'Caissier', 'value' => $session->user->name ?? 'N/A'],
+    ]])
+
+    <table class="cols"><tr>
+        <td class="left">
+            <div class="section-title">Session</div>
+            <table class="data">
+                <tr><td>Ouverture</td><td class="text-right">@dt($session->opened_at, 'd/m/Y H:i')</td></tr>
+                <tr><td>Fermeture</td><td class="text-right">{{ $session->closed_at ? \App\Support\DateHelper::fmt($session->closed_at, 'd/m/Y H:i') : 'En cours' }}</td></tr>
+                <tr><td>Durée</td><td class="text-right">{{ $session->opened_at->diffForHumans($session->closed_at ?? now(), true) }}</td></tr>
+                <tr><td>Nombre de tickets</td><td class="text-right">{{ $session->sales_count }}</td></tr>
+            </table>
+        </td>
+        <td class="right">
+            <div class="section-title">Situation de caisse</div>
+            <table class="data">
+                <tr><td>Fond de caisse</td><td class="text-right">{{ $money($session->opening_amount) }}</td></tr>
+                <tr><td>+ Espèces encaissées</td><td class="text-right">{{ $money($session->total_cash - $cashRefunded) }}</td></tr>
+                @if($cashRefunded < 0)
+                <tr><td>- Rendu aux clients (avoirs)</td><td class="text-right neg">{{ $money($cashRefunded) }}</td></tr>
                 @endif
-            </div>
-        </div>
+                <tr class="total"><td>= Attendu en caisse</td><td class="text-right">{{ $money($session->expected_amount) }}</td></tr>
+                @if($session->closing_amount !== null)
+                <tr><td>Montant compté</td><td class="text-right">{{ $money($session->closing_amount) }}</td></tr>
+                <tr><td class="bold">Différence</td><td class="text-right bold {{ $session->difference >= 0 ? 'pos' : 'neg' }}">{{ $session->difference >= 0 ? '+' : '' }}{{ $money($session->difference) }}</td></tr>
+                @endif
+            </table>
+        </td>
+    </tr></table>
 
-        <div class="summary-box">
-            <h3>TOTAL DES TRANSACTIONS</h3>
-            <div class="total">{{ number_format($session->total_sales, 2, ',', ' ') }} FCFA</div>
-            <div class="sub">{{ $session->sales_count }} transaction(s) - Caissier: {{ $session->user->name ?? 'N/A' }}</div>
-            @if(isset($collections) && $collections->count() > 0)
-            <div class="sub">dont {{ $sales->count() }} vente(s) et {{ $collections->unique('payable_id')->count() }} encaissement(s)</div>
-            @endif
-        </div>
-
-        <table class="two-col">
+    <div class="section-title">Répartition par mode de paiement</div>
+    <table class="data">
+        <thead><tr>
+            <th style="width:40%;">Mode de paiement</th>
+            <th style="width:15%;" class="text-right">Nb tickets</th>
+            <th style="width:30%;" class="text-right">Montant</th>
+            <th style="width:15%;" class="text-right">Part</th>
+        </tr></thead>
+        <tbody>
+            @foreach($methods as $method => $label)
+            @php $stat = $paymentStats->get($method); @endphp
+            @continue($method === 'mixed' && ! ($stat->count ?? 0))
             <tr>
-                <td>
-                    <div class="section">
-                        <div class="section-title">Informations Session</div>
-                        <div class="info-grid">
-                            <div class="info-row">
-                                <div class="info-label">Ouverture</div>
-                                <div class="info-value">@dt($session->opened_at, 'd/m/Y H:i')</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="info-label">Fermeture</div>
-                                <div class="info-value">{{ $session->closed_at ? \App\Support\DateHelper::fmt($session->closed_at, 'd/m/Y H:i') : 'En cours' }}</div>
-                            </div>
-                            <div class="info-row">
-                                <div class="info-label">Durée</div>
-                                <div class="info-value">
-                                    @if($session->closed_at)
-                                        {{ $session->opened_at->diffForHumans($session->closed_at, true) }}
-                                    @else
-                                        {{ $session->opened_at->diffForHumans(now(), true) }}
-                                    @endif
-                                </div>
-                            </div>
-                            <div class="info-row">
-                                <div class="info-label">Nombre de tickets</div>
-                                <div class="info-value">{{ $session->sales_count }}</div>
-                            </div>
-                            @if($session->sales_count > 0)
-                            <div class="info-row">
-                                <div class="info-label">Panier moyen</div>
-                                <div class="info-value">{{ number_format($session->total_sales / $session->sales_count, 2, ',', ' ') }} FCFA</div>
-                            </div>
-                            @endif
-                        </div>
-                    </div>
-                </td>
-                <td>
-                    <div class="section">
-                        <div class="section-title">Situation de Caisse</div>
-                        <div class="info-grid">
-                            <div class="info-row highlight">
-                                <div class="info-label">Fond de caisse</div>
-                                <div class="info-value">{{ number_format($session->opening_amount, 2, ',', ' ') }} FCFA</div>
-                            </div>
-                            <div class="info-row">
-                                @php $cashRefunded = isset($refunds) ? (float) $refunds->where('payment_method', 'cash')->sum('amount') : 0; @endphp
-                                <div class="info-label">+ Espèces encaissées</div>
-                                <div class="info-value">{{ number_format($session->total_cash - $cashRefunded, 2, ',', ' ') }} FCFA</div>
-                            </div>
-                            @if($cashRefunded < 0)
-                            <div class="info-row">
-                                <div class="info-label">- Rendu aux clients (avoirs)</div>
-                                <div class="info-value">{{ number_format($cashRefunded, 2, ',', ' ') }} FCFA</div>
-                            </div>
-                            @endif
-                            <div class="info-row highlight">
-                                <div class="info-label">= Attendu en caisse</div>
-                                <div class="info-value">{{ number_format($session->expected_amount, 2, ',', ' ') }} FCFA</div>
-                            </div>
-                            @if($session->closing_amount !== null)
-                            <div class="info-row">
-                                <div class="info-label">Montant compté</div>
-                                <div class="info-value">{{ number_format($session->closing_amount, 2, ',', ' ') }} FCFA</div>
-                            </div>
-                            <div class="info-row highlight">
-                                <div class="info-label">Différence</div>
-                                <div class="info-value {{ $session->difference >= 0 ? 'difference-positive' : 'difference-negative' }}">
-                                    {{ $session->difference >= 0 ? '+' : '' }}{{ number_format($session->difference, 2, ',', ' ') }} FCFA
-                                </div>
-                            </div>
-                            @endif
-                        </div>
-                    </div>
-                </td>
+                <td>{{ $label }}</td>
+                <td class="text-right">{{ $stat->count ?? 0 }}</td>
+                <td class="text-right">{{ $money($stat->total ?? 0) }}</td>
+                <td class="text-right">{{ $share($stat->total ?? 0) }}</td>
             </tr>
-        </table>
+            @endforeach
+        </tbody>
+    </table>
 
-        <div class="section">
-            <div class="section-title">Répartition par Mode de Paiement</div>
-            <table class="payment-grid">
-                <thead>
-                    <tr>
-                        <th>Mode de paiement</th>
-                        <th class="count">Nb tickets</th>
-                        <th class="amount">Montant</th>
-                        <th class="amount">%</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>Espèces</td>
-                        <td class="count">{{ $paymentStats->get('cash')->count ?? 0 }}</td>
-                        <td class="amount">{{ number_format($paymentStats->get('cash')->total ?? 0, 2, ',', ' ') }} FCFA</td>
-                        <td class="amount">{{ $session->total_sales > 0 ? number_format((($paymentStats->get('cash')->total ?? 0) / $session->total_sales) * 100, 1) : 0 }}%</td>
-                    </tr>
-                    <tr>
-                        <td>Carte bancaire</td>
-                        <td class="count">{{ $paymentStats->get('card')->count ?? 0 }}</td>
-                        <td class="amount">{{ number_format($paymentStats->get('card')->total ?? 0, 2, ',', ' ') }} FCFA</td>
-                        <td class="amount">{{ $session->total_sales > 0 ? number_format((($paymentStats->get('card')->total ?? 0) / $session->total_sales) * 100, 1) : 0 }}%</td>
-                    </tr>
-                    <tr>
-                        <td>Paiement mobile</td>
-                        <td class="count">{{ $paymentStats->get('mobile')->count ?? 0 }}</td>
-                        <td class="amount">{{ number_format($paymentStats->get('mobile')->total ?? 0, 2, ',', ' ') }} FCFA</td>
-                        <td class="amount">{{ $session->total_sales > 0 ? number_format((($paymentStats->get('mobile')->total ?? 0) / $session->total_sales) * 100, 1) : 0 }}%</td>
-                    </tr>
-                    @if(($paymentStats->get('mixed')->count ?? 0) > 0)
-                    <tr>
-                        <td>Mixte</td>
-                        <td class="count">{{ $paymentStats->get('mixed')->count ?? 0 }}</td>
-                        <td class="amount">{{ number_format($paymentStats->get('mixed')->total ?? 0, 2, ',', ' ') }} FCFA</td>
-                        <td class="amount">{{ $session->total_sales > 0 ? number_format((($paymentStats->get('mixed')->total ?? 0) / $session->total_sales) * 100, 1) : 0 }}%</td>
-                    </tr>
-                    @endif
-                </tbody>
-            </table>
-        </div>
+    @if($topProducts->count() > 0)
+    <div class="section-title">Top 10 des produits vendus</div>
+    <table class="data">
+        <thead><tr><th style="width:55%;">Produit</th><th style="width:15%;" class="text-right">Quantité</th><th style="width:30%;" class="text-right">Montant</th></tr></thead>
+        <tbody>
+            @foreach($topProducts as $product)
+            <tr><td>{{ $product->name }}</td><td class="text-right">{{ \App\Support\Num::qty($product->total_quantity) }}</td><td class="text-right">{{ $money($product->total_amount) }}</td></tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
 
-        @if($topProducts->count() > 0)
-        <div class="section">
-            <div class="section-title">Top 10 Produits Vendus</div>
-            <ul class="top-products">
-                @foreach($topProducts as $product)
-                <li>
-                    <span class="name">{{ $product->name }}</span>
-                    <span class="qty">{{ $product->total_quantity }} unités</span>
-                    <span class="amount">{{ number_format($product->total_amount, 2, ',', ' ') }} FCFA</span>
-                </li>
-                @endforeach
-            </ul>
-        </div>
-        @endif
+    @if($sales->count() > 0)
+    <div class="section-title">Liste des ventes ({{ $sales->count() }} tickets{{ $creditedIds->isNotEmpty() ? ', dont ' . $creditedIds->count() . ' annulé(s) par avoir' : '' }})</div>
+    <table class="data">
+        <thead><tr>
+            <th style="width:38%;">N° ticket</th>
+            <th style="width:12%;">Heure</th>
+            <th style="width:15%;">Mode</th>
+            <th style="width:12%;" class="text-right">Articles</th>
+            <th style="width:23%;" class="text-right">Total</th>
+        </tr></thead>
+        <tbody>
+            @foreach($sales as $sale)
+            <tr>
+                <td>{{ $sale->invoice_number }}@if($creditedIds->contains($sale->id)) <em>(annulée par avoir)</em>@endif</td>
+                <td>@dt($sale->created_at, 'H:i')</td>
+                <td>{{ $short($sale->payment_method, 'Mixte') }}</td>
+                <td class="text-right">{{ \App\Support\Num::qty($sale->items->sum('quantity')) }}</td>
+                <td class="text-right">{{ $money($sale->total) }}</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
 
-        @if($sales->count() > 0)
-        <div class="section">
-            <div class="section-title">Liste des Ventes ({{ $sales->count() }} tickets{{ $creditedIds->isNotEmpty() ? ', dont ' . $creditedIds->count() . ' annulé(s) par avoir' : '' }})</div>
-            <table class="sales">
-                <thead>
-                    <tr>
-                        <th>N° Ticket</th>
-                        <th>Heure</th>
-                        <th class="center">Mode</th>
-                        <th class="center">Articles</th>
-                        <th class="right">Total</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($sales as $sale)
-                    <tr>
-                        <td>{{ $sale->invoice_number }}@if($creditedIds->contains($sale->id)) <em>(annulée par avoir)</em>@endif</td>
-                        <td>@dt($sale->created_at, 'H:i')</td>
-                        <td class="center">
-                            @switch($sale->payment_method)
-                                @case('cash') ESP @break
-                                @case('card') CB @break
-                                @case('mobile') MOB @break
-                                @default MIX
-                            @endswitch
-                        </td>
-                        <td class="center">{{ $sale->items->sum('quantity') }}</td>
-                        <td class="right">{{ number_format($sale->total, 2, ',', ' ') }} FCFA</td>
-                    </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-        @endif
+    @if(isset($collections) && $collections->count() > 0)
+    <div class="section-title">Encaissements de factures ({{ $collections->unique('payable_id')->count() }})</div>
+    <table class="data">
+        <thead><tr>
+            <th style="width:24%;">N° facture</th>
+            <th style="width:30%;">Client</th>
+            <th style="width:10%;">Heure</th>
+            <th style="width:13%;">Mode</th>
+            <th style="width:23%;" class="text-right">Montant</th>
+        </tr></thead>
+        <tbody>
+            @foreach($collections as $payment)
+            <tr>
+                <td>{{ $payment->payable?->invoice_number ?? '-' }}</td>
+                <td>{{ $payment->payable?->customer?->name ?? 'Client comptoir' }}</td>
+                <td>@dt($payment->created_at, 'H:i')</td>
+                <td>{{ $short($payment->payment_method, 'Autre') }}</td>
+                <td class="text-right">{{ $money($payment->amount) }}</td>
+            </tr>
+            @endforeach
+            <tr class="total"><td colspan="4">Total encaissements</td><td class="text-right">{{ $money($collections->sum('amount')) }}</td></tr>
+        </tbody>
+    </table>
+    @endif
 
-        @if(isset($collections) && $collections->count() > 0)
-        <div class="section">
-            <div class="section-title">Encaissements Factures ({{ $collections->unique('payable_id')->count() }})</div>
-            <table class="sales">
-                <thead>
-                    <tr>
-                        <th>N° Facture</th>
-                        <th>Client</th>
-                        <th>Heure</th>
-                        <th class="center">Mode</th>
-                        <th class="right">Montant</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($collections as $payment)
-                    @php $sale = $payment->payable; @endphp
-                    <tr>
-                        <td>{{ $sale?->invoice_number ?? '-' }}</td>
-                        <td>{{ $sale?->customer?->name ?? 'Client comptoir' }}</td>
-                        <td>@dt($payment->created_at, 'H:i')</td>
-                        <td class="center">
-                            @switch($payment->payment_method)
-                                @case('cash') ESP @break
-                                @case('card') CB @break
-                                @case('mobile') MOB @break
-                                @default AUT
-                            @endswitch
-                        </td>
-                        <td class="right">{{ number_format($payment->amount, 2, ',', ' ') }} FCFA</td>
-                    </tr>
-                    @endforeach
-                    <tr style="font-weight: bold; border-top: 2px solid #333;">
-                        <td colspan="4">Total encaissements</td>
-                        <td class="right">{{ number_format($collections->sum('amount'), 2, ',', ' ') }} FCFA</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        @endif
-
-        @if(isset($refunds) && $refunds->count() > 0)
-        <div class="section">
-            <div class="section-title">Remboursements - Avoirs ({{ $refunds->unique('payable_id')->count() }})</div>
-            <table class="sales">
-                <thead>
-                    <tr>
-                        <th>N° Avoir</th>
-                        <th>Client</th>
-                        <th>Heure</th>
-                        <th class="center">Mode</th>
-                        <th class="right">Montant</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($refunds as $payment)
-                    <tr>
-                        <td>{{ $payment->payable?->invoice_number ?? '-' }}</td>
-                        <td>{{ $payment->payable?->customer?->name ?? 'Client comptoir' }}</td>
-                        <td>@dt($payment->created_at, 'H:i')</td>
-                        <td class="center">{{ \App\Models\Sale::paymentMethodLabel($payment->payment_method) }}</td>
-                        <td class="right">{{ number_format($payment->amount, 2, ',', ' ') }} FCFA</td>
-                    </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-        @endif
-
-        <div class="footer">
-            Rapport généré le @dt(now()) | GestStock POS
-        </div>
-    </div>
-</body>
-</html>
-
+    @if(isset($refunds) && $refunds->count() > 0)
+    <div class="section-title">Remboursements - avoirs ({{ $refunds->unique('payable_id')->count() }})</div>
+    <table class="data">
+        <thead><tr>
+            <th style="width:24%;">N° avoir</th>
+            <th style="width:30%;">Client</th>
+            <th style="width:10%;">Heure</th>
+            <th style="width:13%;">Mode</th>
+            <th style="width:23%;" class="text-right">Montant</th>
+        </tr></thead>
+        <tbody>
+            @foreach($refunds as $payment)
+            <tr>
+                <td>{{ $payment->payable?->invoice_number ?? '-' }}</td>
+                <td>{{ $payment->payable?->customer?->name ?? 'Client comptoir' }}</td>
+                <td>@dt($payment->created_at, 'H:i')</td>
+                <td>{{ \App\Models\Sale::paymentMethodLabel($payment->payment_method) }}</td>
+                <td class="text-right">{{ $money($payment->amount) }}</td>
+            </tr>
+            @endforeach
+        </tbody>
+    </table>
+    @endif
+@endsection

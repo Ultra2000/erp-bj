@@ -50,6 +50,42 @@
                 </div>
             </div>
 
+            {{-- Carte Mouvements de stock --}}
+            <div style="background: white; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); overflow: hidden; border: 1px solid #e5e7eb;" class="dark:!bg-gray-800 dark:!border-gray-700">
+                <div style="background: #0ea5e9; padding: 1rem;">
+                    <div class="flex items-center gap-3" style="color: white;">
+                        <x-heroicon-o-arrows-right-left class="w-6 h-6" />
+                        <h3 style="font-size: 1.125rem; font-weight: bold; color: white;">Mouvements de stock</h3>
+                    </div>
+                    <p style="color: #e0f2fe; font-size: 0.875rem; margin-top: 0.25rem;">Entrées, sorties et transferts, jour par jour</p>
+                </div>
+                <div style="padding: 1.5rem;" class="space-y-4">
+                    <div>
+                        <label style="display: block; font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.5rem;" class="dark:!text-gray-300">Entrepôt (optionnel)</label>
+                        <select wire:model="movements_warehouse_id" style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.5rem;" class="dark:!bg-gray-700 dark:!border-gray-600 dark:!text-white">
+                            <option value="">Tous les entrepôts</option>
+                            @foreach($this->getWarehouses() as $id => $name)
+                                <option value="{{ $id }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label style="display: block; font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.5rem;" class="dark:!text-gray-300">Date début</label>
+                            <input type="date" wire:model="movements_start_date" style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.5rem;" class="dark:!bg-gray-700 dark:!border-gray-600 dark:!text-white">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.5rem;" class="dark:!text-gray-300">Date fin</label>
+                            <input type="date" wire:model="movements_end_date" style="width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0.5rem;" class="dark:!bg-gray-700 dark:!border-gray-600 dark:!text-white">
+                        </div>
+                    </div>
+                    <button wire:click="downloadStockMovements" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; background: #0ea5e9; color: white !important; font-weight: 600; border-radius: 0.75rem; border: none; cursor: pointer;" onmouseover="this.style.background='#0284c7'" onmouseout="this.style.background='#0ea5e9'">
+                        <x-heroicon-o-arrow-down-tray class="w-5 h-5" />
+                        <span style="color: white !important;">Télécharger PDF</span>
+                    </button>
+                </div>
+            </div>
+
             @if(\App\Support\Reports::canView())
             {{-- Carte Synthèse d'activité --}}
             <div style="background: white; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); overflow: hidden; border: 1px solid #e5e7eb;" class="dark:!bg-gray-800 dark:!border-gray-700">
@@ -90,7 +126,7 @@
                         <x-heroicon-o-arrow-trending-up class="w-6 h-6" />
                         <h3 style="font-size: 1.125rem; font-weight: bold; color: white;">Rentabilité des Ventes</h3>
                     </div>
-                    <p style="color: #99f6e4; font-size: 0.875rem; margin-top: 0.25rem;">Bénéfice réel par période et par produit</p>
+                    <p style="color: #99f6e4; font-size: 0.875rem; margin-top: 0.25rem;">Bénéfice brut par période et par produit</p>
                 </div>
                 <div style="padding: 1.5rem;" class="space-y-4">
                     <div class="grid grid-cols-2 gap-4">
@@ -105,7 +141,7 @@
                     </div>
                     <div style="background: #f0fdfa; border-radius: 0.75rem; padding: 1rem;" class="dark:!bg-teal-900/20">
                         <p style="font-size: 0.875rem; color: #0f766e;" class="dark:!text-teal-300">
-                            <strong>Inclut :</strong> bénéfice net (vente réelle après remise − prix d'achat), marge %, coût, remises accordées, produits les plus rentables et ventes à perte
+                            <strong>Inclut :</strong> bénéfice brut (vente après remise − prix d'achat, avant les dépenses), taux de marge et de marque, coût, remises accordées, produits les plus rentables et ventes à perte
                         </p>
                     </div>
                     <button wire:click="downloadProfitReport" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; background: #0d9488; color: white !important; font-weight: 600; border-radius: 0.75rem; border: none; cursor: pointer;" onmouseover="this.style.background='#0f766e'" onmouseout="this.style.background='#0d9488'">
@@ -137,7 +173,7 @@
                     </div>
                     <div style="background: #ecfdf5; border-radius: 0.75rem; padding: 1rem;" class="dark:!bg-emerald-900/20">
                         <p style="font-size: 0.875rem; color: #047857;" class="dark:!text-emerald-300">
-                            <strong>Inclut :</strong> N° facture, date, client, mode paiement, HT, TVA, TTC
+                            <strong>Inclut :</strong> N° facture, date, client, mode de paiement, HT, TVA, taxe spécifique et AIB s'il y en a, TTC
                         </p>
                     </div>
                     <button wire:click="downloadSalesJournal" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; background: #10b981; color: white !important; font-weight: 600; border-radius: 0.75rem; border: none; cursor: pointer;" onmouseover="this.style.background='#059669'" onmouseout="this.style.background='#10b981'">
@@ -169,7 +205,7 @@
                     </div>
                     <div style="background: #fef2f2; border-radius: 0.75rem; padding: 1rem;" class="dark:!bg-red-900/20">
                         <p style="font-size: 0.875rem; color: #b91c1c;" class="dark:!text-red-300">
-                            <strong>Inclut :</strong> N° commande, fournisseur, statut, HT, TVA déductible, TTC
+                            <strong>Inclut :</strong> N° d'achat, fournisseur, statut, HT, TVA déductible, TTC
                         </p>
                     </div>
                     <button wire:click="downloadPurchasesJournal" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; background: #ef4444; color: white !important; font-weight: 600; border-radius: 0.75rem; border: none; cursor: pointer;" onmouseover="this.style.background='#dc2626'" onmouseout="this.style.background='#ef4444'">
@@ -211,7 +247,8 @@
                 </div>
             </div>
 
-            {{-- Carte e-MCeF --}}
+            {{-- Carte e-MCeF : seulement si l'entreprise utilise la facture normalisée --}}
+            @if(\App\Filament\Pages\EmcefReport::canAccess())
             <div style="background: white; border-radius: 1rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); overflow: hidden; border: 1px solid #e5e7eb;" class="dark:!bg-gray-800 dark:!border-gray-700">
                 <div style="background: #f59e0b; padding: 1rem;">
                     <div class="flex items-center gap-3" style="color: white;">
@@ -235,6 +272,7 @@
                 </div>
             </div>
             @endif
+            @endif
         </div>
 
         {{-- Section Rapports Rapides --}}
@@ -251,12 +289,12 @@
                     <x-heroicon-o-exclamation-triangle class="w-8 h-8" style="color: #f59e0b;" />
                     <div>
                         <p style="font-weight: 600; color: #111827;" class="dark:!text-white">Alertes Stock</p>
-                        <p style="font-size: 0.75rem; color: #6b7280;" class="dark:!text-gray-400">Produits en rupture</p>
+                        <p style="font-size: 0.75rem; color: #6b7280;" class="dark:!text-gray-400">Stock bas et ruptures</p>
                     </div>
                 </a>
                 
                 @if(\App\Support\Reports::canView())
-                <a href="{{ route('reports.financial', ['companyId' => $this->getCompanyId(), 'start_date' => now()->startOfMonth()->toDateString(), 'end_date' => now()->toDateString()]) }}" 
+                <a href="{{ route('reports.financial', ['companyId' => $this->getCompanyId(), 'start_date' => \App\Support\DateHelper::now()->startOfMonth()->toDateString(), 'end_date' => \App\Support\DateHelper::now()->toDateString()]) }}" 
                    target="_blank"
                    style="display: flex; align-items: center; gap: 0.75rem; padding: 1rem; background: #f5f3ff; border-radius: 0.75rem; text-decoration: none; transition: background 0.2s;"
                    class="dark:!bg-violet-900/20 hover:!bg-violet-100 dark:hover:!bg-violet-900/30">
@@ -267,7 +305,7 @@
                     </div>
                 </a>
                 
-                <a href="{{ route('reports.sales-journal', ['companyId' => $this->getCompanyId(), 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString()]) }}" 
+                <a href="{{ route('reports.sales-journal', ['companyId' => $this->getCompanyId(), 'start_date' => \App\Support\DateHelper::now()->toDateString(), 'end_date' => \App\Support\DateHelper::now()->toDateString()]) }}" 
                    target="_blank"
                    style="display: flex; align-items: center; gap: 0.75rem; padding: 1rem; background: #ecfdf5; border-radius: 0.75rem; text-decoration: none; transition: background 0.2s;"
                    class="dark:!bg-emerald-900/20 hover:!bg-emerald-100 dark:hover:!bg-emerald-900/30">
@@ -278,7 +316,7 @@
                     </div>
                 </a>
                 
-                <a href="{{ route('reports.vat-report', ['companyId' => $this->getCompanyId(), 'start_date' => now()->startOfMonth()->toDateString(), 'end_date' => now()->toDateString()]) }}" 
+                <a href="{{ route('reports.vat-report', ['companyId' => $this->getCompanyId(), 'start_date' => \App\Support\DateHelper::now()->startOfMonth()->toDateString(), 'end_date' => \App\Support\DateHelper::now()->toDateString()]) }}" 
                    target="_blank"
                    style="display: flex; align-items: center; gap: 0.75rem; padding: 1rem; background: #eff6ff; border-radius: 0.75rem; text-decoration: none; transition: background 0.2s;"
                    class="dark:!bg-blue-900/20 hover:!bg-blue-100 dark:hover:!bg-blue-900/30">
@@ -295,9 +333,11 @@
         {{-- Info sur les autres rapports --}}
         <div style="background: #f9fafb; border-radius: 0.75rem; padding: 1rem; border: 1px solid #e5e7eb;" class="dark:!bg-gray-800/50 dark:!border-gray-700">
             <p style="font-size: 0.875rem; color: #4b5563;" class="dark:!text-gray-400">
-                <strong>💡 Astuce :</strong> Les factures individuelles peuvent être téléchargées depuis les pages Ventes et Achats. 
+                <strong>Astuce :</strong> Les factures individuelles peuvent être téléchargées depuis les pages Ventes et Achats. 
                 Les rapports de caisse sont disponibles depuis l'historique des sessions POS.
+                @if(\App\Filament\Pages\EmcefReport::canAccess())
                 Le rapport e-MCeF mensuel est accessible depuis le menu Comptabilité.
+                @endif
             </p>
         </div>
     </div>

@@ -2,7 +2,10 @@
 
 namespace App\Filament\Pages;
 
+use App\Http\Controllers\AccountingReportController;
 use App\Services\ActivityReportService;
+use App\Support\DateHelper;
+use App\Support\Pdf\ReportPdf;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Section;
@@ -13,7 +16,6 @@ use Filament\Forms\Form;
 use Filament\Pages\Page;
 use Filament\Facades\Filament;
 use Filament\Actions\Action;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class AccountingReports extends Page implements HasForms
 {
@@ -51,8 +53,8 @@ class AccountingReports extends Page implements HasForms
     {
         $this->form->fill([
             'period' => 'month',
-            'start_date' => Carbon::now()->startOfMonth()->format('Y-m-d'),
-            'end_date' => Carbon::now()->endOfMonth()->format('Y-m-d'),
+            'start_date' => DateHelper::now()->startOfMonth()->format('Y-m-d'),
+            'end_date' => DateHelper::now()->endOfMonth()->format('Y-m-d'),
         ]);
     }
 
@@ -94,16 +96,16 @@ class AccountingReports extends Page implements HasForms
 
         switch ($period) {
             case 'month':
-                $this->data['start_date'] = Carbon::now()->startOfMonth()->format('Y-m-d');
-                $this->data['end_date'] = Carbon::now()->endOfMonth()->format('Y-m-d');
+                $this->data['start_date'] = DateHelper::now()->startOfMonth()->format('Y-m-d');
+                $this->data['end_date'] = DateHelper::now()->endOfMonth()->format('Y-m-d');
                 break;
             case 'quarter':
-                $this->data['start_date'] = Carbon::now()->startOfQuarter()->format('Y-m-d');
-                $this->data['end_date'] = Carbon::now()->endOfQuarter()->format('Y-m-d');
+                $this->data['start_date'] = DateHelper::now()->startOfQuarter()->format('Y-m-d');
+                $this->data['end_date'] = DateHelper::now()->endOfQuarter()->format('Y-m-d');
                 break;
             case 'year':
-                $this->data['start_date'] = Carbon::now()->startOfYear()->format('Y-m-d');
-                $this->data['end_date'] = Carbon::now()->endOfYear()->format('Y-m-d');
+                $this->data['start_date'] = DateHelper::now()->startOfYear()->format('Y-m-d');
+                $this->data['end_date'] = DateHelper::now()->endOfYear()->format('Y-m-d');
                 break;
         }
     }
@@ -187,24 +189,10 @@ class AccountingReports extends Page implements HasForms
                 ->label('Exporter PDF')
                 ->icon('heroicon-o-document-arrow-down')
                 ->action(function () {
-                    $data = [
-                        'company' => Filament::getTenant(),
-                        'period' => [
-                            'start' => Carbon::parse($this->data['start_date'])->translatedFormat('d F Y'),
-                            'end' => Carbon::parse($this->data['end_date'])->translatedFormat('d F Y'),
-                        ],
-                        'report' => $this->getReportData(),
-                        'collected' => $this->getVatCollectedBreakdown(),
-                        'deductible' => $this->getVatDeductibleBreakdown(),
-                        'currency' => $this->getCurrency(),
-                    ];
-                    
-                    $pdf = Pdf::loadView('reports.vat-report', $data);
-                    
-                    return response()->streamDownload(
-                        fn () => print($pdf->output()),
-                        'rapport-tva-' . $this->data['start_date'] . '-' . $this->data['end_date'] . '.pdf'
-                    );
+                    [$start, $end] = [$this->data['start_date'], $this->data['end_date']];
+                    $pdf = ReportPdf::make('reports.vat-report', AccountingReportController::vatReportData(Filament::getTenant(), $start, $end));
+
+                    return response()->streamDownload(fn () => print($pdf->output()), "rapport-tva-{$start}-{$end}.pdf");
                 }),
         ];
     }

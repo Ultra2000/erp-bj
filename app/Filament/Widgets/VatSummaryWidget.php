@@ -7,7 +7,7 @@ use App\Services\ActivityReportService;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Filament\Facades\Filament;
-use Carbon\Carbon;
+use App\Support\DateHelper;
 
 class VatSummaryWidget extends BaseWidget
 {
@@ -50,8 +50,8 @@ class VatSummaryWidget extends BaseWidget
         
         // Mode normal : calculs TVA habituels
         // Période du mois en cours
-        $startOfMonth = Carbon::now()->startOfMonth();
-        $endOfMonth = Carbon::now()->endOfMonth();
+        $startOfMonth = DateHelper::now()->startOfMonth();
+        $endOfMonth = DateHelper::now()->endOfMonth();
         
         // Avoirs déduits ; mêmes calculs que « Rapports & TVA »
         $thisMonth = new ActivityReportService((int) $companyId, $startOfMonth->toDateString(), $endOfMonth->toDateString());
@@ -64,8 +64,8 @@ class VatSummaryWidget extends BaseWidget
         // Tendance vs mois précédent
         $lastMonth = new ActivityReportService(
             (int) $companyId,
-            Carbon::now()->subMonthNoOverflow()->startOfMonth()->toDateString(),
-            Carbon::now()->subMonthNoOverflow()->endOfMonth()->toDateString(),
+            DateHelper::now()->subMonthNoOverflow()->startOfMonth()->toDateString(),
+            DateHelper::now()->subMonthNoOverflow()->endOfMonth()->toDateString(),
         );
         $vatCollectedLastMonth = $lastMonth->salesTotals()['total_tva'];
         $vatDeductibleLastMonth = $lastMonth->purchasesTotals()['total_tva'];
@@ -99,7 +99,7 @@ class VatSummaryWidget extends BaseWidget
                 $vatBalance >= 0 ? 'TVA à reverser' : 'Crédit de TVA', 
                 number_format(abs($vatBalance), 2, ',', ' ') . ' ' . $currency
             )
-                ->description('Solde du mois de ' . Carbon::now()->translatedFormat('F'))
+                ->description('Solde du mois de ' . DateHelper::now()->translatedFormat('F'))
                 ->descriptionIcon($vatBalance >= 0 ? 'heroicon-m-banknotes' : 'heroicon-m-receipt-refund')
                 ->color($vatBalance >= 0 ? 'warning' : 'success'),
         ];
@@ -122,6 +122,6 @@ class VatSummaryWidget extends BaseWidget
 
     public function getHeading(): ?string
     {
-        return '📊 Récapitulatif TVA - ' . Carbon::now()->translatedFormat('F Y');
+        return '📊 Récapitulatif TVA - ' . DateHelper::now()->translatedFormat('F Y');
     }
 }

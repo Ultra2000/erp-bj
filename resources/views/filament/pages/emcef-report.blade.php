@@ -24,7 +24,7 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Année</label>
                     <select wire:model.live="selectedYear" class="block w-32 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white shadow-sm focus:border-primary-500 focus:ring-primary-500">
-                        @foreach(range(now()->year, now()->year - 5) as $year)
+                        @foreach(range(\App\Support\DateHelper::now()->year, \App\Support\DateHelper::now()->year - 5) as $year)
                             <option value="{{ $year }}">{{ $year }}</option>
                         @endforeach
                     </select>

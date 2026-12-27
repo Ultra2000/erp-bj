@@ -84,6 +84,12 @@ class StockMovement extends Model
             'production_out' => 'Production sortie',
             'waste' => 'Perte/Casse',
             'initial' => 'Stock initial',
+            'sale_adjustment' => 'Vente modifiée',
+            'sale_return' => 'Article retiré de la vente',
+            'credit_note' => 'Avoir client',
+            'credit_note_adjustment' => 'Avoir modifié',
+            'credit_note_cancel' => 'Avoir annulé',
+            'placement' => 'Rangement',
             default => $this->type,
         };
     }

@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Pages\CustomersRanking;
+use App\Filament\Pages\SellersRanking;
 use App\Models\Company;
 use App\Models\Sale;
-use App\Models\Purchase;
-use App\Models\Product;
 use App\Services\ActivityReportService;
-use Illuminate\Http\Request;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\StockValuation;
+use App\Support\DateHelper;
+use App\Support\Num;
+use App\Support\Pdf\ReportList;
+use App\Support\Pdf\ReportPdf;
 use Filament\Facades\Filament;
-use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class AccountingReportController extends Controller
 {
@@ -22,9 +26,8 @@ class AccountingReportController extends Controller
     {
         $data = $this->financialReportData($request, $companyId);
 
-        $pdf = Pdf::loadView('reports.financial-report', $data)->setPaper('a4');
-
-        return $pdf->download('synthese-activite-' . $data['startDate'] . '-' . $data['endDate'] . '.pdf');
+        return ReportPdf::make('reports.financial-report', $data)
+            ->download('synthese-activite-' . $data['startDate'] . '-' . $data['endDate'] . '.pdf');
     }
 
     /**
@@ -32,35 +35,19 @@ class AccountingReportController extends Controller
      */
     public function financialReportPreview(Request $request, $companyId = null)
     {
-        return view('reports.financial-report', $this->financialReportData($request, $companyId) + ['previewMode' => true]);
+        return view('reports.financial-report', $this->financialReportData($request, $companyId));
     }
 
     protected function financialReportData(Request $request, $companyId): array
     {
-        $companyId = $companyId ?? $request->query('company_id') ?? Filament::getTenant()?->id;
+        $company = $this->company($request, $companyId);
+        [$startDate, $endDate] = $this->period($request, DateHelper::now()->startOfYear());
 
-        if (!$companyId) {
-            abort(400, 'Company ID required');
-        }
-
-        $company = Company::findOrFail($companyId);
-
-        $startDate = $request->query('start_date', now()->startOfYear()->toDateString());
-        $endDate = $request->query('end_date', now()->toDateString());
-
-        $report = new ActivityReportService((int) $companyId, $startDate, $endDate);
+        $report = new ActivityReportService($company->id, $startDate, $endDate);
 
         $sales = $report->salesTotals();
         $purchases = $report->purchasesTotals();
         $otherExpenses = $report->expensesTotal();
-
-        // Valeur du stock
-        $stockValue = Product::where('company_id', $companyId)
-            ->selectRaw('
-                SUM(stock * COALESCE(purchase_price, 0)) as value_achat,
-                SUM(stock * COALESCE(price, 0)) as value_vente
-            ')
-            ->first();
 
         $revenue = $sales['total_ht'];
         $grossProfit = $revenue - $purchases['total_ht'];
@@ -75,10 +62,7 @@ class AccountingReportController extends Controller
             'salesByPayment' => $report->salesByPayment(),
             'topCustomers' => $report->topCustomers(),
             'topSuppliers' => $report->topSuppliers(),
-            'stockValue' => [
-                'achat' => floatval($stockValue->value_achat ?? 0),
-                'vente' => floatval($stockValue->value_vente ?? 0),
-            ],
+            'stockValue' => StockValuation::totals($company->id),
             'summary' => [
                 'revenue' => $revenue,
                 'expenses' => $purchases['total_ht'],
@@ -96,44 +80,71 @@ class AccountingReportController extends Controller
     }
 
     /**
-     * Journal des ventes
+     * Journal des ventes : les avoirs sont listés en négatif et se déduisent.
      */
     public function salesJournal(Request $request, $companyId = null)
     {
-        $companyId = $companyId ?? $request->query('company_id') ?? Filament::getTenant()?->id;
-        
-        if (!$companyId) {
-            abort(400, 'Company ID required');
-        }
+        $company = $this->company($request, $companyId);
+        [$startDate, $endDate] = $this->period($request);
 
-        $company = Company::findOrFail($companyId);
-        
-        $startDate = $request->query('start_date', now()->startOfMonth()->toDateString());
-        $endDate = $request->query('end_date', now()->toDateString());
-        
-        $sales = Sale::withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
-            ->with(['customer', 'items.product'])
-            ->orderBy('created_at')
-            ->get();
-        
-        // Totaux nets : les avoirs sont listés en négatif et se déduisent
-        $totals = (new ActivityReportService((int) $companyId, $startDate, $endDate))->salesTotals();
-        
-        $pdf = Pdf::loadView('reports.sales-journal', [
+        $report = new ActivityReportService($company->id, $startDate, $endDate);
+        $totals = $report->salesTotals();
+
+        // Taxe spécifique et AIB : une colonne seulement si la période en contient
+        $withSpecific = $totals['has_specific'];
+        $withAib = $totals['has_aib'];
+        $keep = fn (array $cells) => array_values(array_filter($cells, fn ($cell) => $cell !== null));
+
+        $columns = $keep([
+            ['label' => 'Date', 'width' => 10],
+            ['label' => 'N° facture', 'width' => 16],
+            ['label' => 'Client', 'width' => 20],
+            ['label' => 'Paiement', 'width' => 12],
+            ['label' => 'HT', 'width' => 11, 'align' => 'right'],
+            ['label' => 'TVA', 'width' => 10, 'align' => 'right'],
+            $withSpecific ? ['label' => 'Taxe spéc.', 'width' => 9, 'align' => 'right'] : null,
+            $withAib ? ['label' => 'AIB', 'width' => 9, 'align' => 'right'] : null,
+            ['label' => 'TTC', 'width' => 12, 'align' => 'right'],
+            ['label' => 'Articles', 'width' => 13, 'align' => 'right'],
+        ]);
+
+        $rows = $report->salesJournal()->map(fn ($sale) => $keep([
+            DateHelper::fmt($sale->created_at, 'd/m/Y'),
+            [
+                'text' => $sale->invoice_number . ($sale->is_credit_note ? ' (avoir)' : ''),
+                'bold' => true,
+                'tone' => $sale->is_credit_note ? 'neg' : null,
+            ],
+            $sale->customer ?? 'Client comptoir',
+            Sale::paymentMethodLabel($sale->payment_method),
+            Num::amount($sale->ht),
+            Num::amount($sale->vat),
+            $withSpecific ? Num::amount($sale->specific_tax) : null,
+            $withAib ? Num::amount($sale->aib) : null,
+            ['text' => Num::amount($sale->ttc), 'bold' => true],
+            $sale->items_count . ' art. (' . Num::qty($sale->items_qty) . ' u.)',
+        ]));
+
+        $total = $keep([
+            'TOTAUX', '', '', '',
+            Num::amount($totals['total_ht']),
+            Num::amount($totals['total_tva']),
+            $withSpecific ? Num::amount($totals['total_specific']) : null,
+            $withAib ? Num::amount($totals['total_aib']) : null,
+            Num::amount($totals['total_ttc']),
+            '',
+        ]);
+
+        return ReportPdf::make('reports.sales-journal', [
             'company' => $company,
-            'sales' => $sales,
             'totals' => $totals,
             'startDate' => $startDate,
             'endDate' => $endDate,
-            'generatedAt' => now(),
-        ])->setPaper('a4');
-
-        $filename = 'journal-ventes-' . $startDate . '-' . $endDate . '.pdf';
-
-        return $pdf->download($filename);
+            'lists' => [new ReportList(
+                'Factures et avoirs (montants en ' . Num::currency($company->currency) . ')',
+                $columns, $rows, $total, 'Aucune vente sur cette période.',
+            )],
+        ])->download('journal-ventes-' . $startDate . '-' . $endDate . '.pdf');
     }
 
     /**
@@ -141,44 +152,42 @@ class AccountingReportController extends Controller
      */
     public function purchasesJournal(Request $request, $companyId = null)
     {
-        $companyId = $companyId ?? $request->query('company_id') ?? Filament::getTenant()?->id;
-        
-        if (!$companyId) {
-            abort(400, 'Company ID required');
-        }
+        $company = $this->company($request, $companyId);
+        [$startDate, $endDate] = $this->period($request);
 
-        $company = Company::findOrFail($companyId);
-        
-        $startDate = $request->query('start_date', now()->startOfMonth()->toDateString());
-        $endDate = $request->query('end_date', now()->toDateString());
-        
-        $purchases = Purchase::withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->whereIn('status', ['received', 'completed', 'paid'])
-            ->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
-            ->with(['supplier', 'items.product'])
-            ->orderBy('created_at')
-            ->get();
-        
-        $totals = [
-            'count' => $purchases->count(),
-            'total_ht' => $purchases->sum(fn($p) => $p->total_ht ?? $p->total),
-            'total_tva' => $purchases->sum('total_vat'),
-            'total_ttc' => $purchases->sum('total'),
-        ];
-        
-        $pdf = Pdf::loadView('reports.purchases-journal', [
+        $report = new ActivityReportService($company->id, $startDate, $endDate);
+        $totals = $report->purchasesTotals();
+
+        $rows = $report->purchasesJournal()->map(fn ($purchase) => [
+            DateHelper::fmt($purchase->created_at, 'd/m/Y'),
+            ['text' => $purchase->invoice_number, 'bold' => true],
+            $purchase->supplier ?? 'Fournisseur inconnu',
+            ['received' => 'Reçu', 'completed' => 'Terminé', 'paid' => 'Payé'][$purchase->status] ?? $purchase->status,
+            Num::amount($purchase->ht),
+            Num::amount($purchase->vat),
+            ['text' => Num::amount($purchase->ttc), 'bold' => true],
+            $purchase->items_count . ' art. (' . Num::qty($purchase->items_qty) . ' u.)',
+        ]);
+
+        return ReportPdf::make('reports.purchases-journal', [
             'company' => $company,
-            'purchases' => $purchases,
             'totals' => $totals,
             'startDate' => $startDate,
             'endDate' => $endDate,
-            'generatedAt' => now(),
-        ])->setPaper('a4');
-
-        $filename = 'journal-achats-' . $startDate . '-' . $endDate . '.pdf';
-
-        return $pdf->download($filename);
+            'lists' => [new ReportList('Achats (montants en ' . Num::currency($company->currency) . ')', [
+                ['label' => 'Date', 'width' => 10],
+                ['label' => 'N° achat', 'width' => 14],
+                ['label' => 'Fournisseur', 'width' => 22],
+                ['label' => 'Statut', 'width' => 10],
+                ['label' => 'HT', 'width' => 12, 'align' => 'right'],
+                ['label' => 'TVA', 'width' => 11, 'align' => 'right'],
+                ['label' => 'TTC', 'width' => 12, 'align' => 'right'],
+                ['label' => 'Articles', 'width' => 14, 'align' => 'right'],
+            ], $rows, [
+                'TOTAUX', '', '', '',
+                Num::amount($totals['total_ht']), Num::amount($totals['total_tva']), Num::amount($totals['total_ttc']), '',
+            ], 'Aucun achat sur cette période.')],
+        ])->download('journal-achats-' . $startDate . '-' . $endDate . '.pdf');
     }
 
     /**
@@ -186,31 +195,24 @@ class AccountingReportController extends Controller
      */
     public function vatReport(Request $request, $companyId = null)
     {
-        $companyId = $companyId ?? $request->query('company_id') ?? Filament::getTenant()?->id;
-        
-        if (!$companyId) {
-            abort(400, 'Company ID required');
-        }
+        $company = $this->company($request, $companyId);
+        [$startDate, $endDate] = $this->period($request);
 
-        $company = Company::findOrFail($companyId);
-        
-        $startDate = $request->query('start_date', now()->startOfMonth()->toDateString());
-        $endDate = $request->query('end_date', now()->toDateString());
-        
-        $report = new ActivityReportService((int) $companyId, $startDate, $endDate);
+        return ReportPdf::make('reports.vat-report', self::vatReportData($company, $startDate, $endDate))
+            ->download('rapport-tva-' . $startDate . '-' . $endDate . '.pdf');
+    }
 
-        // Montants nets des avoirs et des remises globales
+    /** Données du rapport TVA, nettes des avoirs et des remises globales (aussi pour « Rapports & TVA »). */
+    public static function vatReportData(Company $company, string $startDate, string $endDate): array
+    {
+        $report = new ActivityReportService($company->id, $startDate, $endDate);
         $sales = $report->salesTotals();
         $purchases = $report->purchasesTotals();
-        $collected = $report->vatCollected();
-        $deductible = $report->vatDeductible();
 
-        $data = [
+        return [
             'company' => $company,
-            'period' => [
-                'start' => Carbon::parse($startDate)->format('d/m/Y'),
-                'end' => Carbon::parse($endDate)->format('d/m/Y'),
-            ],
+            'startDate' => $startDate,
+            'endDate' => $endDate,
             'report' => [
                 'vat_collected' => $sales['total_tva'],
                 'vat_deductible' => $purchases['total_tva'],
@@ -218,16 +220,9 @@ class AccountingReportController extends Controller
                 'sales_ht' => $sales['total_ht'],
                 'purchases_ht' => $purchases['total_ht'],
             ],
-            'collected' => $collected,
-            'deductible' => $deductible,
-            'currency' => 'FCFA',
+            'collected' => $report->vatCollected(),
+            'deductible' => $report->vatDeductible(),
         ];
-        
-        $pdf = Pdf::loadView('reports.vat-report', $data)->setPaper('a4');
-
-        $filename = 'rapport-tva-' . $startDate . '-' . $endDate . '.pdf';
-
-        return $pdf->download($filename);
     }
 
     /**
@@ -235,27 +230,11 @@ class AccountingReportController extends Controller
      */
     public function sellersRanking(Request $request, $companyId = null)
     {
-        $companyId = $companyId ?? $request->query('company') ?? Filament::getTenant()?->id;
+        $company = $this->company($request, $companyId, 'company');
+        $data = SellersRanking::buildData($company->id, $request->query('start_date'), $request->query('end_date'));
 
-        if (! $companyId) {
-            abort(400, 'Company ID required');
-        }
-
-        $company = Company::findOrFail($companyId);
-
-        $data = \App\Filament\Pages\SellersRanking::buildData(
-            (int) $companyId,
-            $request->query('start_date'),
-            $request->query('end_date'),
-        );
-
-        $pdf = Pdf::loadView('reports.sellers-ranking', array_merge($data, [
-            'company' => $company,
-            'currency' => $company->currency ?? 'FCFA',
-            'generatedAt' => now(),
-        ]))->setPaper('a4');
-
-        return $pdf->download('classement-vendeurs-' . $data['start']->format('Y-m-d') . '-' . $data['end']->format('Y-m-d') . '.pdf');
+        return ReportPdf::make('reports.sellers-ranking', $data + ['company' => $company, 'currency' => $company->currency])
+            ->download('classement-vendeurs-' . $data['start']->toDateString() . '-' . $data['end']->toDateString() . '.pdf');
     }
 
     /**
@@ -263,150 +242,119 @@ class AccountingReportController extends Controller
      */
     public function customersRanking(Request $request, $companyId = null)
     {
-        $companyId = $companyId ?? $request->query('company') ?? Filament::getTenant()?->id;
+        $company = $this->company($request, $companyId, 'company');
+        $data = CustomersRanking::buildData($company->id, $request->query('start_date'), $request->query('end_date'));
 
-        if (! $companyId) {
-            abort(400, 'Company ID required');
-        }
-
-        $company = Company::findOrFail($companyId);
-
-        $data = \App\Filament\Pages\CustomersRanking::buildData(
-            (int) $companyId,
-            $request->query('start_date'),
-            $request->query('end_date'),
-        );
-
-        $pdf = Pdf::loadView('reports.customers-ranking', array_merge($data, [
-            'company' => $company,
-            'currency' => $company->currency ?? 'FCFA',
-            'generatedAt' => now(),
-        ]))->setPaper('a4');
-
-        return $pdf->download('classement-clients-' . $data['start']->format('Y-m-d') . '-' . $data['end']->format('Y-m-d') . '.pdf');
+        return ReportPdf::make('reports.customers-ranking', $data + ['company' => $company, 'currency' => $company->currency])
+            ->download('classement-clients-' . $data['start']->toDateString() . '-' . $data['end']->toDateString() . '.pdf');
     }
 
     /**
-     * Rapport de rentabilité des ventes (bénéfice sur une période).
+     * Rapport de rentabilité des ventes (bénéfice brut sur une période).
      *
-     * Bénéfice = prix de vente réel (HT, après remise globale) − coût d'achat
-     * (prix d'achat HT du produit). Le coût provient du produit (aucun coût
-     * figé n'est stocké par ligne de vente) : c'est une estimation au prix
-     * d'achat courant.
+     * Bénéfice brut = prix de vente réel (HT, après remise globale) − coût d'achat
+     * (prix d'achat HT du produit), sans les dépenses. Le coût provient du produit
+     * (aucun coût figé n'est stocké par ligne de vente) : c'est une estimation au
+     * prix d'achat courant.
      */
     public function profitReport(Request $request, $companyId = null)
     {
-        $companyId = $companyId ?? $request->query('company_id') ?? Filament::getTenant()?->id;
+        $company = $this->company($request, $companyId);
+        [$startDate, $endDate] = $this->period($request);
+
+        $report = new ActivityReportService($company->id, $startDate, $endDate);
+
+        // Produits entièrement annulés par des avoirs : rien à afficher
+        $all = collect($report->profitByProduct());
+        $products = $all->filter(fn ($p) => abs($p['qty']) > 0.0001 || abs($p['revenue']) >= 1)->values();
+        $lossProducts = $products->filter(fn ($p) => $p['profit'] < 0)->sortBy('profit')->values();
+
+        $revenue = (float) $all->sum('revenue');
+        $cost = (float) $all->sum('cost');
+        $profit = $revenue - $cost;
+        $salesCount = $report->salesTotals()['count'];
+
+        $totals = [
+            'sales_count' => $salesCount,
+            'qty' => (float) $all->sum('qty'),
+            'revenue' => round($revenue),                       // CA HT net de remise
+            'gross' => round($all->sum('gross')),               // CA HT avant remise
+            'discount' => round($all->sum('gross') - $revenue), // remises accordées (HT)
+            'cost' => round($cost),
+            'profit' => round($profit),
+            'taux_marge' => self::rate($profit, $cost),         // bénéfice / coût d'achat
+            'taux_marque' => self::rate($profit, $revenue),     // bénéfice / prix de vente
+            'avg_basket' => $salesCount > 0 ? round($revenue / $salesCount) : 0,
+        ];
+
+        $columns = [
+            ['label' => 'Produit', 'width' => 30],
+            ['label' => 'Qté', 'width' => 9, 'align' => 'right'],
+            ['label' => 'CA HT net', 'width' => 13, 'align' => 'right'],
+            ['label' => 'Coût HT', 'width' => 13, 'align' => 'right'],
+            ['label' => 'Bénéfice brut', 'width' => 13, 'align' => 'right'],
+            ['label' => 'Taux de marge', 'width' => 11, 'align' => 'right'],
+            ['label' => 'Taux de marque', 'width' => 11, 'align' => 'right'],
+        ];
+        $row = function (array $p) {
+            $tone = $p['profit'] >= 0 ? 'pos' : 'neg';
+
+            return [
+                $p['name'] . ($p['no_cost'] ? ' *' : ''),
+                Num::qty($p['qty']),
+                Num::amount($p['revenue']),
+                Num::amount($p['cost']),
+                ['text' => Num::amount($p['profit']), 'tone' => $tone, 'bold' => true],
+                $p['no_cost'] ? '—' : Num::percent(self::rate($p['profit'], $p['cost'])),
+                Num::percent(self::rate($p['profit'], $p['revenue'])),
+            ];
+        };
+
+        $lists = [new ReportList('Rentabilité par produit (' . $products->count() . ')', $columns, $products->map($row), [
+            'TOTAL', Num::qty($totals['qty']), Num::amount($revenue), Num::amount($cost), Num::amount($profit),
+            Num::percent($totals['taux_marge']), Num::percent($totals['taux_marque']),
+        ], 'Aucune vente sur la période.')];
+
+        if ($lossProducts->isNotEmpty()) {
+            $lists[] = new ReportList('Produits vendus à perte (' . $lossProducts->count() . ')', $columns, $lossProducts->map($row), danger: true);
+        }
+
+        return ReportPdf::make('reports.sales-profit', [
+            'company' => $company,
+            'totals' => $totals,
+            'missingCost' => $products->contains('no_cost', true),
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'lists' => $lists,
+        ])->download('rapport-benefices-' . $startDate . '-' . $endDate . '.pdf');
+    }
+
+    private static function rate(float $part, float $whole): float
+    {
+        return $whole > 0 ? round($part / $whole * 100, 1) : 0.0;
+    }
+
+    private function company(Request $request, $companyId, string $key = 'company_id'): Company
+    {
+        $companyId = $companyId ?? $request->query($key) ?? Filament::getTenant()?->id;
 
         if (! $companyId) {
             abort(400, 'Company ID required');
         }
 
-        $company = Company::findOrFail($companyId);
+        return Company::findOrFail($companyId);
+    }
 
-        $startDate = $request->query('start_date', now()->startOfMonth()->toDateString());
-        $endDate = $request->query('end_date', now()->toDateString());
-
-        $sales = Sale::withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->where('status', 'completed')
-            ->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
-            ->with(['items.product'])
-            ->get();
-
-        $products = [];      // agrégat par produit
-        $totalRevenue = 0.0; // CA HT net de remise
-        $totalGross = 0.0;   // CA HT brut (avant remise)
-        $totalCost = 0.0;    // coût d'achat HT
-        $totalQty = 0.0;
-        $missingCost = false;
-
-        foreach ($sales as $sale) {
-            $discountMultiplier = 1 - ((float) ($sale->discount_percent ?? 0) / 100);
-
-            // Un avoir annule la vente : quantités, CA et coût sont retirés
-            $sign = $sale->reportSign();
-
-            foreach ($sale->items as $item) {
-                $qty = $sign * abs((float) $item->quantity);
-                $gross = $sign * abs((float) ($item->total_price_ht ?? ($item->unit_price_ht * $item->quantity)));
-                $revenue = $gross * $discountMultiplier;
-
-                $product = $item->product;
-                $unitCost = (float) ($product->purchase_price_ht ?? 0);
-                if ($unitCost <= 0) {
-                    $unitCost = (float) ($product->purchase_price ?? 0);
-                }
-                $cost = $unitCost * $qty;
-                if ($unitCost <= 0) {
-                    $missingCost = true;
-                }
-
-                $pid = $item->product_id ?? 0;
-                if (! isset($products[$pid])) {
-                    $products[$pid] = [
-                        'name' => $product->name ?? 'Produit supprimé',
-                        'code' => $product->code ?? '',
-                        'qty' => 0.0,
-                        'revenue' => 0.0,
-                        'cost' => 0.0,
-                        'profit' => 0.0,
-                        'no_cost' => $unitCost <= 0,
-                    ];
-                }
-                $products[$pid]['qty'] += $qty;
-                $products[$pid]['revenue'] += $revenue;
-                $products[$pid]['cost'] += $cost;
-                $products[$pid]['profit'] += ($revenue - $cost);
-                if ($unitCost <= 0) {
-                    $products[$pid]['no_cost'] = true;
-                }
-
-                $totalRevenue += $revenue;
-                $totalGross += $gross;
-                $totalCost += $cost;
-                $totalQty += $qty;
-            }
-        }
-
-        // Produits entièrement annulés par des avoirs : rien à afficher
-        $products = array_filter($products, fn ($p) => abs($p['qty']) > 0.0001 || abs($p['revenue']) >= 1);
-        $salesCount = $sales->reject(fn (Sale $sale) => $sale->isCreditNote())->count();
-
-        // Marge par produit + tri par bénéfice décroissant
-        foreach ($products as &$p) {
-            $p['margin'] = $p['revenue'] > 0 ? round($p['profit'] / $p['revenue'] * 100, 1) : 0;
-        }
-        unset($p);
-        uasort($products, fn ($a, $b) => $b['profit'] <=> $a['profit']);
-
-        $totalProfit = $totalRevenue - $totalCost;
-        $lossProducts = array_filter($products, fn ($p) => $p['profit'] < 0);
-
-        $totals = [
-            'sales_count' => $salesCount,
-            'qty' => $totalQty,
-            'revenue' => round($totalRevenue),          // CA HT net
-            'gross' => round($totalGross),              // CA HT brut
-            'discount' => round($totalGross - $totalRevenue), // remises accordées (HT)
-            'cost' => round($totalCost),
-            'profit' => round($totalProfit),
-            'margin' => $totalRevenue > 0 ? round($totalProfit / $totalRevenue * 100, 1) : 0,
-            'markup' => $totalCost > 0 ? round($totalProfit / $totalCost * 100, 1) : 0,
-            'avg_basket' => $salesCount > 0 ? round($totalRevenue / $salesCount) : 0,
-        ];
-
-        $pdf = Pdf::loadView('reports.sales-profit', [
-            'company' => $company,
-            'products' => $products,
-            'lossProducts' => $lossProducts,
-            'totals' => $totals,
-            'missingCost' => $missingCost,
-            'startDate' => $startDate,
-            'endDate' => $endDate,
-            'generatedAt' => now(),
-        ])->setPaper('a4');
-
-        return $pdf->download('rapport-benefices-' . $startDate . '-' . $endDate . '.pdf');
+    /**
+     * Période demandée (Y-m-d) ; par défaut, du début du mois à aujourd'hui, à l'heure locale.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function period(Request $request, ?Carbon $defaultStart = null): array
+    {
+        return array_map(
+            fn (Carbon $day) => $day->toDateString(),
+            DateHelper::days($request->query('start_date'), $request->query('end_date'), $defaultStart),
+        );
     }
 }

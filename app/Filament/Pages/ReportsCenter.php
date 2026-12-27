@@ -11,6 +11,7 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
 use Filament\Facades\Filament;
 use App\Models\Warehouse;
+use App\Support\DateHelper;
 use App\Support\Reports;
 
 class ReportsCenter extends Page implements HasForms
@@ -51,6 +52,11 @@ class ReportsCenter extends Page implements HasForms
     public ?string $stock_warehouse_id = null;
     public bool $stock_low_only = false;
 
+    // Formulaire mouvements de stock
+    public ?string $movements_warehouse_id = null;
+    public ?string $movements_start_date = null;
+    public ?string $movements_end_date = null;
+
     // Formulaire synthèse d'activité
     public ?string $financial_start_date = null;
     public ?string $financial_end_date = null;
@@ -73,16 +79,14 @@ class ReportsCenter extends Page implements HasForms
 
     public function mount(): void
     {
-        $this->financial_start_date = now()->startOfYear()->toDateString();
-        $this->financial_end_date = now()->toDateString();
-        $this->sales_start_date = now()->startOfMonth()->toDateString();
-        $this->sales_end_date = now()->toDateString();
-        $this->purchases_start_date = now()->startOfMonth()->toDateString();
-        $this->purchases_end_date = now()->toDateString();
-        $this->vat_start_date = now()->startOfMonth()->toDateString();
-        $this->vat_end_date = now()->toDateString();
-        $this->profit_start_date = now()->startOfMonth()->toDateString();
-        $this->profit_end_date = now()->toDateString();
+        // À l'heure locale : le 1er à minuit passé, on propose bien le nouveau mois
+        $today = DateHelper::now()->toDateString();
+        $month = DateHelper::now()->startOfMonth()->toDateString();
+
+        $this->financial_start_date = DateHelper::now()->startOfYear()->toDateString();
+        $this->financial_end_date = $today;
+        $this->sales_start_date = $this->purchases_start_date = $this->vat_start_date = $this->profit_start_date = $this->movements_start_date = $month;
+        $this->sales_end_date = $this->purchases_end_date = $this->vat_end_date = $this->profit_end_date = $this->movements_end_date = $today;
     }
 
     public function getCompanyId(): ?int
@@ -104,7 +108,21 @@ class ReportsCenter extends Page implements HasForms
 
     public function downloadInventoryCsv(): void
     {
-        $url = route('reports.inventory-export', ['companyId' => $this->getCompanyId()]);
+        $url = route('reports.inventory-export', ['companyId' => $this->getCompanyId()]) . '?' . http_build_query([
+            'warehouse_id' => $this->stock_warehouse_id,
+        ]);
+
+        $this->js("window.open('{$url}', '_blank')");
+    }
+
+    public function downloadStockMovements(): void
+    {
+        $url = route('reports.stock-movements', ['companyId' => $this->getCompanyId()]) . '?' . http_build_query([
+            'warehouse_id' => $this->movements_warehouse_id,
+            'start_date' => $this->movements_start_date,
+            'end_date' => $this->movements_end_date,
+        ]);
+
         $this->js("window.open('{$url}', '_blank')");
     }
 

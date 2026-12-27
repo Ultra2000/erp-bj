@@ -19,6 +19,7 @@ use App\Services\PosService;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Livewire\Livewire;
+use Tests\Support\PdfText;
 
 /*
  * Ces tests passent par la vraie caisse et le vrai bouton « Générer un avoir » :
@@ -166,14 +167,9 @@ it("affiche une synthèse d'activité juste, qui ne se dit plus bilan", function
 it('liste les avoirs en négatif dans le journal des ventes', function () {
     $note = ($this->credit)(($this->sell)());
 
-    $text = ($this->pdfText)('reports.sales-journal', [
-        'company' => $this->company,
-        'sales' => ($this->report)()->sales()->with(['customer', 'items'])->get(),
-        'totals' => ($this->report)()->salesTotals(),
-        'startDate' => now()->toDateString(), 'endDate' => now()->toDateString(), 'generatedAt' => now(),
-    ]);
+    $text = PdfText::of(app(AccountingReportController::class)->salesJournal(new Request(['company_id' => $this->company->id]))->getContent());
 
-    expect($text)->toContain($note->invoice_number . ' (avoir)')->toContain('-11 800,00 FCFA')->toContain('1 factures, 1 avoir(s) déduit(s))')->not->toContain('@if');
+    expect($text)->toContain($note->invoice_number . ' (avoir)')->toContain('-10 000 -1 800 -11 800')->toContain('FACTURES 1 1 avoir(s) déduit(s)')->toContain('TOTAUX 0 0 0');
     expect(($this->report)()->salesTotals()['total_ttc'])->toBe(0.0);
 });
 

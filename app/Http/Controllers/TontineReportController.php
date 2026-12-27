@@ -7,9 +7,12 @@ use App\Filament\Pages\TontineReports;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\SavingsTransaction;
+use App\Support\DateHelper;
+use App\Support\Num;
+use App\Support\Pdf\ReportList;
+use App\Support\Pdf\ReportPdf;
 use App\Support\Reports;
 use App\Support\SavingsStatement;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -31,11 +34,11 @@ class TontineReportController extends Controller
 
         $data = TontineOverview::buildData((int) $companyId, $request->query('from'), $request->query('until'));
 
-        $pdf = Pdf::loadView('reports.tontine', array_merge($data, [
+        $pdf = ReportPdf::make('reports.tontine', array_merge($data, [
             'company' => $companyModel,
             'currency' => $companyModel->currency ?? 'FCFA',
             'generatedAt' => now(),
-        ]))->setPaper('a4');
+        ]));
 
         return $pdf->download('tontine-' . now()->format('Y-m-d') . '.pdf');
     }
@@ -58,14 +61,14 @@ class TontineReportController extends Controller
             ? Carbon::parse($request->query('end'))->endOfDay()
             : now()->endOfDay();
 
-        $pdf = Pdf::loadView('reports.savings-statement', SavingsStatement::build($cust, $start, $end) + [
+        $pdf = ReportPdf::make('reports.savings-statement', SavingsStatement::build($cust, $start, $end) + [
             'company' => $company,
             'customer' => $cust,
             'start' => $start,
             'end' => $end,
             'currency' => $company->currency ?? 'FCFA',
             'generatedAt' => now(),
-        ])->setPaper('a4');
+        ]);
 
         return $pdf->stream('releve-epargne-' . $cust->id . '-' . now()->format('Y-m-d') . '.pdf');
     }
@@ -108,9 +111,27 @@ class TontineReportController extends Controller
         // Un mouvement annulé reste dans la liste, mais ne compte pas.
         $sumType = fn (string $t) => (int) abs((int) $movements->where('type', $t)->whereNull('reversed_at')->sum('amount'));
 
-        $pdf = Pdf::loadView('reports.savings-movements', [
+        $pdf = ReportPdf::make('reports.savings-movements', [
             'company' => $companyModel,
-            'movements' => $movements,
+            'lists' => [new ReportList('Détail', [
+                ['label' => 'Date', 'width' => 15],
+                ['label' => 'Client', 'width' => 24],
+                ['label' => 'Opération', 'width' => 18],
+                ['label' => 'Montant', 'width' => 14, 'align' => 'right'],
+                ['label' => 'Solde après', 'width' => 14, 'align' => 'right'],
+                ['label' => 'Opérateur', 'width' => 15],
+            ], $movements->map(fn (SavingsTransaction $t) => [
+                DateHelper::fmt($t->created_at, 'd/m/Y H:i'),
+                $t->customer?->name ?? '—',
+                $t->history_label,
+                [
+                    'text' => ($t->amount >= 0 ? '+' : '') . Num::amount($t->amount),
+                    'tone' => $t->reversed_at ? 'void' : ($t->amount >= 0 ? 'pos' : 'neg'),
+                    'bold' => true,
+                ],
+                Num::amount($t->balance_after),
+                $t->createdBy?->name ?? '—',
+            ]), null, 'Aucun mouvement sur cette période.')],
             'from' => $from,
             'until' => $until,
             'typeLabel' => $type ? (SavingsTransaction::TYPES[$type] ?? $type) : null,
@@ -120,7 +141,7 @@ class TontineReportController extends Controller
             'count' => $movements->count(),
             'currency' => $companyModel->currency ?? 'FCFA',
             'generatedAt' => now(),
-        ])->setPaper('a4');
+        ]);
 
         return $pdf->stream('mouvements-epargne-' . now()->format('Y-m-d') . '.pdf');
     }
@@ -149,11 +170,11 @@ class TontineReportController extends Controller
             $request->query('until'),
         );
 
-        $pdf = Pdf::loadView('reports.tontine-summary', array_merge($data, [
+        $pdf = ReportPdf::make('reports.tontine-summary', array_merge($data, [
             'company' => $companyModel,
             'currency' => $companyModel->currency ?? 'FCFA',
             'generatedAt' => now(),
-        ]))->setPaper('a4');
+        ]));
 
         return $pdf->stream('synthese-tontine-' . now()->format('Y-m-d') . '.pdf');
     }

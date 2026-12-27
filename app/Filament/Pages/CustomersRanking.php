@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\Customer;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Support\DateHelper;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -40,8 +41,8 @@ class CustomersRanking extends Page
 
     public function mount(): void
     {
-        $this->start_date = now()->startOfMonth()->toDateString();
-        $this->end_date = now()->toDateString();
+        $this->start_date = DateHelper::now()->startOfMonth()->toDateString();
+        $this->end_date = DateHelper::now()->toDateString();
     }
 
     protected function getHeaderActions(): array
@@ -79,8 +80,7 @@ class CustomersRanking extends Page
                     return null;
                 }
 
-                $start = $this->start_date ? Carbon::parse($this->start_date)->startOfDay() : now()->startOfMonth();
-                $end = $this->end_date ? Carbon::parse($this->end_date)->endOfDay() : now()->endOfDay();
+                [$start, $end] = DateHelper::days($this->start_date, $this->end_date);
 
                 $articles = SaleItem::query()
                     ->withoutGlobalScopes()
@@ -89,7 +89,7 @@ class CustomersRanking extends Page
                     ->where('sales.company_id', $this->getCompanyId())
                     ->where('sales.customer_id', $customerId)
                     ->where('sales.status', 'completed')
-                    ->whereBetween('sales.created_at', [$start, $end])
+                    ->whereBetween('sales.created_at', [$start->copy()->utc(), $end->copy()->utc()])
                     ->groupBy('sale_items.product_id', 'products.name')
                     ->selectRaw('products.name as product_name, SUM(' . Sale::signedSql('sale_items.quantity') . ') as qty, SUM(' . Sale::signedSql('sale_items.total_price') . ') as montant')
                     ->having('qty', '>', 0)
@@ -120,8 +120,9 @@ class CustomersRanking extends Page
      */
     public static function buildData(int $companyId, ?string $startDate, ?string $endDate): array
     {
-        $start = $startDate ? Carbon::parse($startDate)->startOfDay() : now()->startOfMonth();
-        $end = $endDate ? Carbon::parse($endDate)->endOfDay() : now()->endOfDay();
+        // Jours à l'heure locale ; la recherche se fait en UTC
+        [$start, $end] = DateHelper::days($startDate, $endDate);
+        $between = [$start->copy()->utc(), $end->copy()->utc()];
 
         // Clients « comptoir » à exclure du classement.
         $walkInIds = Customer::withoutGlobalScopes()
@@ -133,7 +134,7 @@ class CustomersRanking extends Page
         $base = Sale::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('status', 'completed')
-            ->whereBetween('created_at', [$start, $end])
+            ->whereBetween('created_at', $between)
             ->whereNotNull('customer_id')
             ->when($walkInIds, fn ($q) => $q->whereNotIn('customer_id', $walkInIds));
 

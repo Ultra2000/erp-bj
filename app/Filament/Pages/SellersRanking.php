@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\DateHelper;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -34,8 +35,8 @@ class SellersRanking extends Page
 
     public function mount(): void
     {
-        $this->start_date = now()->startOfMonth()->toDateString();
-        $this->end_date = now()->toDateString();
+        $this->start_date = DateHelper::now()->startOfMonth()->toDateString();
+        $this->end_date = DateHelper::now()->toDateString();
     }
 
     public function getCompanyId(): ?int
@@ -72,13 +73,14 @@ class SellersRanking extends Page
      */
     public static function buildData(int $companyId, ?string $startDate, ?string $endDate): array
     {
-        $start = $startDate ? Carbon::parse($startDate)->startOfDay() : now()->startOfMonth();
-        $end = $endDate ? Carbon::parse($endDate)->endOfDay() : now()->endOfDay();
+        // Jours à l'heure locale ; la recherche se fait en UTC
+        [$start, $end] = DateHelper::days($startDate, $endDate);
+        $between = [$start->copy()->utc(), $end->copy()->utc()];
 
         $base = Sale::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('status', 'completed')
-            ->whereBetween('created_at', [$start, $end])
+            ->whereBetween('created_at', $between)
             ->whereNotNull('created_by');
 
         $rows = (clone $base)

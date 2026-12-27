@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Company;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\Pdf\ReportPdf;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -49,7 +49,7 @@ class ExpenseReportController extends Controller
             ->map(fn ($rows) => (int) $rows->sum('amount'))
             ->sortDesc();
 
-        $pdf = Pdf::loadView('reports.expenses', [
+        $pdf = ReportPdf::make('reports.expenses', [
             'company' => $companyModel,
             'expenses' => $expenses,
             'byCategory' => $byCategory,
@@ -60,7 +60,7 @@ class ExpenseReportController extends Controller
             'until' => $until,
             'currency' => $companyModel->currency ?? 'FCFA',
             'generatedAt' => now(),
-        ])->setPaper('a4');
+        ]);
 
         return $pdf->stream('depenses-' . now()->format('Y-m-d') . '.pdf');
     }
