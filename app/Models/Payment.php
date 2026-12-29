@@ -42,6 +42,7 @@ class Payment extends Model
      */
     public const METHODS = [
         'cash' => 'Espèces',
+        'mobile' => 'Mobile Money',
         'card' => 'Carte bancaire',
         'transfer' => 'Virement',
         'check' => 'Chèque',

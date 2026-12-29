@@ -205,7 +205,7 @@
         @if($company->logo_path)
             <img src="{{ asset('storage/' . $company->logo_path) }}" alt="{{ $company->name }}" style="max-width: 50mm; max-height: 15mm; margin-bottom: 4px;">
         @endif
-        <div class="company-name">{{ strtoupper($company->name) }}</div>
+        <div class="company-name">{{ mb_strtoupper($company->name) }}</div>
         <div class="header-info">
             @if($company->address)<p>{{ $company->address }}</p>@endif
             @if($company->city)<p>{{ $company->city }}@if($company->zip_code) {{ $company->zip_code }}@endif</p>@endif
@@ -375,18 +375,9 @@
 
     {{-- Informations de paiement --}}
     <div class="payment-info">
-        @php
-            $paymentLabels = [
-                'cash' => 'Espèces',
-                'card' => 'Carte bancaire',
-                'mobile' => 'Mobile Money',
-                'mixed' => 'Paiement mixte',
-                'transfer' => 'Virement',
-            ];
-        @endphp
         <div class="total-row">
             <span>Mode de paiement</span>
-            <span class="bold">{{ $paymentLabels[$sale->payment_method] ?? ucfirst($sale->payment_method) }}</span>
+            <span class="bold">{{ $sale->payment_label }}</span>
         </div>
 
         @if($sale->payment_method === 'mixed' && $sale->payment_details)
@@ -415,7 +406,7 @@
         <div class="small bold" style="margin-top:4px;">Détail des paiements</div>
         @foreach($sale->payments->sortBy('payment_date') as $pay)
         <div class="total-row small">
-            <span>@dt($pay->payment_date, 'd/m/Y') — {{ \App\Models\Payment::METHODS[$pay->payment_method] ?? ucfirst($pay->payment_method ?? '-') }}</span>
+            <span>@dt($pay->payment_date, 'd/m/Y') — {{ \App\Models\Sale::paymentMethodLabel($pay->payment_method) }}</span>
             <span>{{ number_format($pay->amount, 0, ',', ' ') }} FCFA</span>
         </div>
         @endforeach

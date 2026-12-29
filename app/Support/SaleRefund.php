@@ -122,7 +122,7 @@ class SaleRefund
                 'payable_id' => $creditNote->id,
                 'amount' => -$amount,
                 'payment_method' => $method,
-                'payment_date' => now(),
+                'payment_date' => DateHelper::now()->toDateString(),
                 'account_number' => $method === 'savings' ? '419000' : (Payment::ACCOUNTS[$method] ?? '512000'),
                 'cash_session_id' => $session?->id,
                 'created_by' => auth()->id(),

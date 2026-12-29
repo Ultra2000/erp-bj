@@ -840,11 +840,11 @@ class SaleResource extends Resource
                 Tables\Filters\SelectFilter::make('payment_status')
                     ->label('Statut paiement')
                     ->options([
-                        'pending' => 'Non payé',
                         'unpaid' => 'Non payé',
                         'partial' => 'Paiement partiel',
                         'paid' => 'Payé',
-                    ]),
+                    ])
+                    ->query(fn (Builder $query, array $data) => $query->withPaymentStatus($data['value'] ?? null)),
                 Tables\Filters\SelectFilter::make('status')
                     ->label('Statut vente')
                     ->options([
@@ -886,7 +886,13 @@ class SaleResource extends Resource
                         'check' => 'Chèque',
                         'credit' => 'Crédit',
                         'other' => 'Autre',
-                    ]),
+                    ])
+                    // La caisse écrit « mobile », la facture « mobile_money »
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        null, '' => $query,
+                        'mobile_money' => $query->whereIn('sales.payment_method', ['mobile', 'mobile_money']),
+                        default => $query->where('sales.payment_method', $data['value']),
+                    }),
                 Tables\Filters\Filter::make('created_at')
                     ->label('Période')
                     ->form([
@@ -956,95 +962,12 @@ class SaleResource extends Resource
                 Tables\Actions\EditAction::make()
                     ->label('Modifier')
                     ->hidden(fn (Sale $record) => $record->status === 'completed'),
-                Tables\Actions\Action::make('add_payment')
-                    ->label('Paiement')
-                    ->icon('heroicon-o-banknotes')
-                    ->color('success')
-                    ->hidden(fn (Sale $record) => ! $record->canReceivePayment())
-                    ->form([
-                        Forms\Components\DatePicker::make('payment_date')
-                            ->label('Date')
-                            ->default(now())
-                            ->required(),
-                        Forms\Components\Select::make('payment_method')
-                            ->label('Mode de paiement')
-                            ->options(function (Sale $record) {
-                                $opts = \App\Models\Payment::METHODS;
-                                $cust = $record->customer;
-                                if ($cust && (int) $cust->savings_balance > 0) {
-                                    $opts['savings'] = 'Épargne (solde : ' . number_format((int) $cust->savings_balance, 0, ',', ' ') . ' FCFA)';
-                                }
-                                return $opts;
-                            })
-                            ->required()
-                            ->default('cash'),
-                        Forms\Components\TextInput::make('amount')
-                            ->label('Montant')
-                            ->numeric()
-                            ->required()
-                            ->prefix('FCFA')
-                            ->default(fn (Sale $record) => $record->remaining_amount),
-                        Forms\Components\TextInput::make('reference')
-                            ->label('Référence'),
-                        Forms\Components\Textarea::make('notes')
-                            ->label('Notes'),
-                    ])
-                    ->action(function (Sale $record, array $data) {
-                        $method = $data['payment_method'];
-                        $amount = (int) round((float) $data['amount']);
-                        $totalDue = (float) $record->total + (float) ($record->aib_amount ?? 0);
-                        if ((float) $record->amount_paid + $amount > $totalDue) {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Montant trop élevé')
-                                ->body('Le paiement dépasse le montant restant dû.')
-                                ->danger()
-                                ->send();
-                            return;
-                        }
-
-                        // Paiement depuis l'épargne : on débite le solde du client
-                        if ($method === 'savings') {
-                            $cust = $record->customer;
-                            if (! $cust || (int) $cust->savings_balance < $amount) {
-                                \Filament\Notifications\Notification::make()
-                                    ->title('Solde d\'épargne insuffisant')
-                                    ->danger()->send();
-                                return;
-                            }
-                            try {
-                                $cust->spendSavings($amount, [
-                                    'sale_id' => $record->id,
-                                    'reference' => $record->invoice_number,
-                                    'notes' => 'Paiement facture ' . $record->invoice_number,
-                                ]);
-                            } catch (\Throwable $e) {
-                                \Filament\Notifications\Notification::make()
-                                    ->title('Paiement épargne impossible')->body($e->getMessage())->danger()->send();
-                                return;
-                            }
-                        }
-
-                        $record->payments()->create([
-                            'company_id' => $record->company_id,
-                            'amount' => $amount,
-                            'payment_method' => $method,
-                            'payment_date' => $data['payment_date'],
-                            'reference' => $data['reference'] ?? null,
-                            'account_number' => $method === 'savings' ? '419000' : (\App\Models\Payment::ACCOUNTS[$method] ?? '512000'),
-                            'notes' => $data['notes'] ?? null,
-                            'created_by' => auth()->id(),
-                        ]);
-
-                        $record->updatePaymentStatus();
-
-                        \Filament\Notifications\Notification::make()
-                            ->title('Paiement enregistré')
-                            ->body($method === 'savings'
-                                ? 'Réglé depuis l\'épargne. Nouveau solde client : ' . number_format((int) $record->customer->fresh()->savings_balance, 0, ',', ' ') . ' FCFA'
-                                : null)
-                            ->success()
-                            ->send();
-                    }),
+                \App\Support\SalePayment::configure(
+                    Tables\Actions\Action::make('add_payment')
+                        ->label('Paiement')
+                        ->icon('heroicon-o-banknotes'),
+                    fn ($livewire, ?Sale $record) => $record,
+                ),
                 Tables\Actions\DeleteAction::make()
                     ->label('Supprimer')
                     ->hidden(fn (Sale $record) => $record->status === 'completed'),

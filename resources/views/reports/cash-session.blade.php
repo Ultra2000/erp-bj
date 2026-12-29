@@ -5,7 +5,6 @@
     $cashRefunded = isset($refunds) ? (float) $refunds->where('payment_method', 'cash')->sum('amount') : 0;
     $share = fn ($v) => \App\Support\Num::percent($session->total_sales > 0 ? $v / $session->total_sales * 100 : 0);
     $methods = ['cash' => 'Espèces', 'card' => 'Carte bancaire', 'mobile' => 'Paiement mobile', 'mixed' => 'Mixte'];
-    $short = fn ($method, $other) => ['cash' => 'Espèces', 'card' => 'Carte', 'mobile' => 'Mobile'][$method] ?? $other;
 @endphp
 
 @section('meta')
@@ -97,7 +96,7 @@
             <tr>
                 <td>{{ $sale->invoice_number }}@if($creditedIds->contains($sale->id)) <em>(annulée par avoir)</em>@endif</td>
                 <td>@dt($sale->created_at, 'H:i')</td>
-                <td>{{ $short($sale->payment_method, 'Mixte') }}</td>
+                <td>{{ $sale->payment_label }}</td>
                 <td class="text-right">{{ \App\Support\Num::qty($sale->items->sum('quantity')) }}</td>
                 <td class="text-right">{{ $money($sale->total) }}</td>
             </tr>
@@ -122,7 +121,7 @@
                 <td>{{ $payment->payable?->invoice_number ?? '-' }}</td>
                 <td>{{ $payment->payable?->customer?->name ?? 'Client comptoir' }}</td>
                 <td>@dt($payment->created_at, 'H:i')</td>
-                <td>{{ $short($payment->payment_method, 'Autre') }}</td>
+                <td>{{ \App\Models\Sale::paymentMethodLabel($payment->payment_method) }}</td>
                 <td class="text-right">{{ $money($payment->amount) }}</td>
             </tr>
             @endforeach

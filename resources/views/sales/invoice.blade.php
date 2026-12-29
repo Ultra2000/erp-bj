@@ -603,7 +603,7 @@
             <div class="info-card-content">
                 <h3>Informations de paiement</h3>
                 <p>
-                    Mode: {{ \App\Models\Sale::paymentMethodLabel($sale->payment_method) }}<br>
+                    Mode: {{ $sale->payment_label }}<br>
                     @if($sale->warehouse)Entrepôt: {{ $sale->warehouse->name }}@endif
                 </p>
             </div>

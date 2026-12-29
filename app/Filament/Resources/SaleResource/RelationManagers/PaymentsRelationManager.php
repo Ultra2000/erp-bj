@@ -10,7 +10,9 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Filament\Notifications\Notification;
+use App\Models\Sale;
+use App\Support\DateHelper;
+use App\Support\SalePayment;
 
 class PaymentsRelationManager extends RelationManager
 {
@@ -24,42 +26,16 @@ class PaymentsRelationManager extends RelationManager
     {
         return $form
             ->schema([
+                // Le montant et le mode sont déjà comptés dans une caisse ou sur une
+                // épargne : pour les corriger, supprimer le paiement et le refaire.
                 Forms\Components\DatePicker::make('payment_date')
                     ->label('Date')
-                    ->default(now())
+                    ->maxDate(DateHelper::now()->toDateString())
                     ->required(),
-                
-                Forms\Components\Select::make('payment_method')
-                    ->label('Mode de paiement')
-                    ->options(Payment::METHODS)
-                    ->required()
-                    ->default('cash')
-                    ->reactive(),
-                
-                Forms\Components\TextInput::make('amount')
-                    ->label('Montant')
-                    ->numeric()
-                    ->required()
-                    ->prefix('FCFA')
-                    ->minValue(1)
-                    ->default(function (RelationManager $livewire) {
-                        $sale = $livewire->getOwnerRecord();
-                        $totalDue = $sale->total + floatval($sale->aib_amount ?? 0);
-                        $remaining = $totalDue - floatval($sale->amount_paid);
-                        return $remaining > 0 ? $remaining : 0;
-                    })
-                    ->maxValue(function (RelationManager $livewire) {
-                        $sale = $livewire->getOwnerRecord();
-                        $totalDue = $sale->total + floatval($sale->aib_amount ?? 0);
-                        $remaining = $totalDue - floatval($sale->amount_paid);
-                        return max(0, $remaining);
-                    }),
-
                 Forms\Components\TextInput::make('reference')
                     ->label('Référence / N° Chèque')
-                    ->placeholder('Ex: CHQ-123456')
-                    ->visible(fn (Forms\Get $get) => in_array($get('payment_method'), ['check', 'transfer', 'card'])),
-                
+                    ->maxLength(100)
+                    ->placeholder('Ex: CHQ-123456'),
                 Forms\Components\Textarea::make('notes')
                     ->label('Notes')
                     ->columnSpanFull()
@@ -78,7 +54,7 @@ class PaymentsRelationManager extends RelationManager
                     ->sortable(),
                 Tables\Columns\TextColumn::make('payment_method')
                     ->label('Mode')
-                    ->formatStateUsing(fn (string $state): string => Payment::METHODS[$state] ?? $state)
+                    ->formatStateUsing(fn (string $state): string => Sale::paymentMethodLabel($state))
                     ->icon(fn (string $state): string => match ($state) {
                         'cash' => 'heroicon-o-banknotes',
                         'card' => 'heroicon-o-credit-card',
@@ -113,56 +89,37 @@ class PaymentsRelationManager extends RelationManager
                 //
             ])
             ->headerActions([
-                Tables\Actions\CreateAction::make()
-                    ->label('Ajouter un paiement')
-                    ->mutateFormDataUsing(function (array $data, RelationManager $livewire): array {
-                        $data['company_id'] = $livewire->getOwnerRecord()->company_id;
-                        $data['created_by'] = auth()->id();
-                        $data['account_number'] = Payment::ACCOUNTS[$data['payment_method']] ?? '512000';
-                        return $data;
-                    })
-                    ->before(function (array $data) {
-                        $sale = $this->getOwnerRecord();
-                        $totalDue = (float) $sale->total + (float) ($sale->aib_amount ?? 0);
-                        $newTotal = (float) $sale->amount_paid + (float) $data['amount'];
-                        if ($newTotal > $totalDue) {
-                            Notification::make()
-                                ->title('Montant trop élevé')
-                                ->body('Le paiement dépasse le montant restant dû.')
-                                ->danger()
-                                ->send();
-                            throw new \Filament\Support\Exceptions\Halt();
-                        }
-                    })
-                    ->after(function () {
-                        $this->getOwnerRecord()->updatePaymentStatus();
-                        Notification::make()
-                            ->title('Paiement enregistré')
-                            ->success()
-                            ->send();
-                    })
-                    ->visible(fn () => $this->getOwnerRecord()->payment_status !== 'paid'),
+                SalePayment::configure(
+                    Tables\Actions\Action::make('add_payment')
+                        ->label('Ajouter un paiement')
+                        ->icon('heroicon-o-plus-circle'),
+                    // Sur la fiche en lecture, le bouton est déjà en haut de la page
+                    fn (PaymentsRelationManager $livewire) => $livewire->isReadOnly() ? null : $livewire->getOwnerRecord(),
+                    deposit: true,
+                ),
             ])
             ->actions([
                 Tables\Actions\Action::make('print_receipt')
                     ->label('Reçu')
+                    // Argent rendu par un avoir : ce n'est pas un paiement reçu
+                    ->visible(fn (Payment $record) => $record->amount > 0)
                     ->icon('heroicon-o-printer')
                     ->color('info')
                     ->url(fn (Payment $record): string => route('payments.receipt', $record))
                     ->openUrlInNewTab(),
                 Tables\Actions\EditAction::make()
-                    ->after(function () {
-                        $this->getOwnerRecord()->updatePaymentStatus();
-                    }),
+                    ->visible(fn (PaymentsRelationManager $livewire) => ! $livewire->isReadOnly() && SalePayment::allowed()),
                 Tables\Actions\DeleteAction::make()
-                    ->after(function () {
-                        $this->getOwnerRecord()->updatePaymentStatus();
+                    ->visible(fn (PaymentsRelationManager $livewire) => ! $livewire->isReadOnly() && SalePayment::allowed())
+                    ->disabled(fn (Payment $record) => SalePayment::lockedReason($record) !== null)
+                    ->tooltip(fn (Payment $record) => SalePayment::lockedReason($record))
+                    ->modalDescription('Si ce paiement a utilisé l\'épargne du client, elle lui sera rendue. S\'il est dans une caisse ouverte, il en sera retiré.')
+                    ->using(function (Payment $record, PaymentsRelationManager $livewire) {
+                        SalePayment::remove($record);
+                        $livewire->getOwnerRecord()->refresh();
+
+                        return true;
                     }),
-            ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
             ]);
     }
 }

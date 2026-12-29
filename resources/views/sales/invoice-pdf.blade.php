@@ -541,7 +541,7 @@
                     <div class="info-card-title">Détails</div>
                     <div class="info-card-name">Informations de paiement</div>
                     <div class="info-card-text">
-                        Mode: {{ \App\Models\Sale::paymentMethodLabel($sale->payment_method) }}<br>
+                        Mode: {{ $sale->payment_label }}<br>
                         Référence: {{ $sale->reference ?? $sale->invoice_number }}<br>
                         @if($sale->warehouse)Entrepôt: {{ $sale->warehouse->name }}@endif
                     </div>
@@ -774,7 +774,7 @@
             @foreach($sale->payments->sortBy('payment_date') as $pay)
                 <tr>
                     <td>@dt($pay->payment_date, 'd/m/Y')</td>
-                    <td>{{ \App\Models\Payment::METHODS[$pay->payment_method] ?? ucfirst($pay->payment_method ?? '-') }}</td>
+                    <td>{{ \App\Models\Sale::paymentMethodLabel($pay->payment_method) }}</td>
                     <td class="text-right">{{ number_format($sale->isCreditNote() ? abs($pay->amount) : $pay->amount, 0, ',', ' ') }} {{ $currency }}</td>
                 </tr>
             @endforeach

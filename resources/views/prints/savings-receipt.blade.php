@@ -77,7 +77,7 @@
         @if($company && $company->logo_path)
             <img src="{{ asset('storage/' . $company->logo_path) }}" alt="{{ $company->name }}" style="max-width: 50mm; max-height: 15mm; margin-bottom: 4px;">
         @endif
-        <div class="company-name">{{ strtoupper($company->name ?? 'ENTREPRISE') }}</div>
+        <div class="company-name">{{ mb_strtoupper($company->name ?? 'ENTREPRISE') }}</div>
         <div class="header-info">
             @if($company?->address)<p>{{ $company->address }}</p>@endif
             @if($company?->city)<p>{{ $company->city }}@if($company->zip_code) {{ $company->zip_code }}@endif</p>@endif

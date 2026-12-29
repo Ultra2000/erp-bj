@@ -63,7 +63,7 @@ class PaymentObserver
         } elseif ($totalPaid > 0) {
             $payable->payment_status = 'partial';
         } else {
-            $payable->payment_status = 'pending';
+            $payable->payment_status = 'unpaid';
         }
 
         // Sauvegarder (sans déclencher d'événements inutiles si rien ne change)

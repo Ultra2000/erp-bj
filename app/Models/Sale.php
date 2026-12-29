@@ -363,13 +363,26 @@ class Sale extends Model
             'transfer', 'bank_transfer' => 'Virement',
             'check' => 'Chèque',
             'mixed' => 'Mixte',
-            'credit' => 'Crédit',
+            'credit' => 'À crédit',
             'savings' => 'Épargne',
             'sepa_debit' => 'Prélèvement',
             'paypal' => 'PayPal',
             'other' => 'Autre',
             null, '' => 'Non précisé',
             default => ucfirst($method),
+        };
+    }
+
+    /**
+     * Filtre « Statut paiement ». Une vente jamais payée porte « unpaid »
+     * (caisse) ou « pending » (créée depuis Ventes) : c'est la même chose.
+     */
+    public function scopeWithPaymentStatus($query, ?string $status)
+    {
+        return match ($status) {
+            null, '' => $query,
+            'unpaid' => $query->where(fn ($q) => $q->whereNull('sales.payment_status')->orWhereIn('sales.payment_status', ['unpaid', 'pending'])),
+            default => $query->where('sales.payment_status', $status),
         };
     }
 
@@ -767,6 +780,34 @@ class Sale extends Model
         };
     }
 
+    /**
+     * Comment la vente a été réglée, à imprimer sur le ticket et la facture :
+     * tous les moyens utilisés, ou « À crédit » si le client n'a rien versé à la caisse.
+     */
+    public function getPaymentLabelAttribute(): string
+    {
+        $methods = $this->payments->where('amount', '>', 0)
+            ->map(fn (Payment $payment) => self::paymentMethodLabel($payment->payment_method))
+            ->unique();
+
+        if ($methods->isNotEmpty()) {
+            return $methods->implode(' + ');
+        }
+
+        $onCredit = $this->cash_session_id && ! $this->isCreditNote() && $this->amount_paid <= 0 && $this->total > 0;
+
+        return self::paymentMethodLabel($onCredit ? 'credit' : $this->payment_method);
+    }
+
+    /** Le premier paiement donne son mode à la vente ; les suivants ne le changent plus. */
+    public function useFirstPaymentMethod(string $method, ?array $details = null): void
+    {
+        if (! $this->payments()->where('amount', '>', 0)->exists()) {
+            $this->payment_method = $method;
+            $this->payment_details = $details;
+        }
+    }
+
     /** Argent rendu au client par cet avoir, tous moyens confondus. */
     public function getRefundedAmountAttribute(): float
     {
@@ -785,10 +826,13 @@ class Sale extends Model
      * Peut-on encore encaisser un paiement sur cette vente ?
      * Non si : ce n'est pas une vente finalisée, c'est un avoir, elle est
      * déjà réglée, elle a été annulée par un avoir.
+     *
+     * @param bool $deposit accepter aussi un acompte sur une vente en attente
      */
-    public function canReceivePayment(): bool
+    public function canReceivePayment(bool $deposit = false): bool
     {
-        return $this->status === 'completed'
+        return in_array($this->status, $deposit ? ['pending', 'completed'] : ['completed'], true)
+            && $this->remaining_amount > 0
             && $this->type !== 'credit_note'
             && ! in_array($this->payment_status, ['paid', 'cancelled'], true)
             && ! $this->hasCreditNote();

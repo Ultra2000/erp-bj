@@ -10,6 +10,7 @@ use App\Models\CashSession;
 use App\Models\Company;
 use App\Models\Warehouse;
 use App\Models\Payment;
+use App\Support\DateHelper;
 use App\Support\SaleRefund;
 use Illuminate\Support\Facades\DB;
 
@@ -469,7 +470,8 @@ class PosService
                     'warehouse_id' => $warehouse?->id,
                     'cash_session_id' => $session->id,
                     'pos_reference' => $reference,
-                    'payment_method' => $paymentMethod,
+                    // Rien n'est versé : la vente n'est ni en espèces ni par carte
+                    'payment_method' => $effectiveAmountPaid > 0 ? $paymentMethod : 'credit',
                     'payment_details' => $paymentDetails,
                     'payment_status' => $paymentStatus,
                     'amount_paid' => $effectiveAmountPaid,
@@ -519,7 +521,7 @@ class PosService
                         'payable_id' => $sale->id,
                         'amount' => $savingsApplied,
                         'payment_method' => 'savings',
-                        'payment_date' => now(),
+                        'payment_date' => DateHelper::now()->toDateString(),
                         'account_number' => '419000',
                         'cash_session_id' => $session->id,
                         'created_by' => auth()->id(),
@@ -534,7 +536,7 @@ class PosService
                         'payable_id' => $sale->id,
                         'amount' => $otherPaid,
                         'payment_method' => $paymentMethod,
-                        'payment_date' => now(),
+                        'payment_date' => DateHelper::now()->toDateString(),
                         'account_number' => Payment::ACCOUNTS[$paymentMethod] ?? '530000',
                         'cash_session_id' => $session->id,
                         'created_by' => auth()->id(),
@@ -707,12 +709,20 @@ class PosService
             });
 
         if (strlen($query) >= 1) {
-            // Recherche : par n° de facture ou nom du client, impayées en priorité
+            // Un numéro peut être enregistré avec ou sans espaces
+            $digits = preg_replace('/\D/', '', $query);
+            $isPhone = strlen($digits) >= 4 && preg_match('/^[\d\s+().-]+$/', $query);
+
+            // Recherche : par n° de facture, nom ou téléphone du client, impayées en priorité
             $builder
-                ->where(function ($q) use ($query) {
+                ->where(function ($q) use ($query, $digits, $isPhone) {
                     $q->where('invoice_number', 'like', "%{$query}%")
-                      ->orWhereHas('customer', function ($cq) use ($query) {
-                          $cq->where('name', 'like', "%{$query}%");
+                      ->orWhereHas('customer', function ($cq) use ($query, $digits, $isPhone) {
+                          $cq->where('name', 'like', "%{$query}%")
+                             ->when($isPhone, fn ($w) => $w->orWhereRaw(
+                                 "REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '.', '') LIKE ?",
+                                 ["%{$digits}%"]
+                             ));
                       });
                 })
                 ->orderByRaw("CASE payment_status WHEN 'unpaid' THEN 1 WHEN 'pending' THEN 2 WHEN 'partial' THEN 3 WHEN 'paid' THEN 4 ELSE 5 END")
@@ -741,7 +751,7 @@ class PosService
                 'amount_paid' => round((float) $sale->amount_paid),
                 'remaining' => round($sale->remaining_amount),
                 'payment_status' => $sale->payment_status,
-                'date' => \App\Support\DateHelper::fmt($sale->created_at, 'd/m/Y H:i'),
+                'date' => DateHelper::fmt($sale->created_at, 'd/m/Y H:i'),
             ])
             ->toArray();
     }
@@ -815,6 +825,13 @@ class PosService
 
         try {
             $payment = DB::transaction(function () use ($sale, $session, $effectiveAmount, $paymentMethod, $paymentDetails, $companyId, $savingsCustomer, $reference) {
+                // Verrou : deux caisses n'encaissent pas deux fois la même facture
+                $locked = Sale::withoutGlobalScopes()->whereKey($sale->id)->lockForUpdate()->firstOrFail();
+                if (! $locked->canReceivePayment() || $effectiveAmount > $locked->remaining_amount) {
+                    throw new \RuntimeException('Cette facture vient de changer : cherchez-la à nouveau pour voir le reste à payer.');
+                }
+                $sale->useFirstPaymentMethod($paymentMethod, $paymentDetails);
+
                 if ($paymentMethod === 'savings' && $savingsCustomer) {
                     // Débite le solde d'épargne du client + journalise la transaction.
                     $savingsCustomer->spendSavings($effectiveAmount, [
@@ -830,7 +847,7 @@ class PosService
                         'payable_id' => $sale->id,
                         'amount' => $effectiveAmount,
                         'payment_method' => 'savings',
-                        'payment_date' => now(),
+                        'payment_date' => DateHelper::now()->toDateString(),
                         'account_number' => '419000',
                         'cash_session_id' => $session->id,
                         'created_by' => auth()->id(),
@@ -844,18 +861,12 @@ class PosService
                         'payable_id' => $sale->id,
                         'amount' => $effectiveAmount,
                         'payment_method' => $paymentMethod,
-                        'payment_date' => now(),
+                        'payment_date' => DateHelper::now()->toDateString(),
                         'account_number' => Payment::ACCOUNTS[$paymentMethod] ?? '530000',
                         'cash_session_id' => $session->id,
                         'created_by' => auth()->id(),
                         'notes' => 'Encaissement facture ' . $sale->invoice_number,
                     ]);
-                }
-
-                $sale->payment_method = $paymentMethod;
-                // Un acompte mixte garde sa répartition : la caisse qui l'a reçu en a besoin
-                if (! $sale->payments()->where('payment_method', 'mixed')->exists()) {
-                    $sale->payment_details = $paymentDetails;
                 }
 
                 $sale->updatePaymentStatus();
@@ -958,7 +969,7 @@ class PosService
             'card_sales' => $hidden ? null : floatval($session->total_card),
             'mobile_sales' => $hidden ? null : floatval($session->total_mobile),
             'cash_in_drawer' => $hidden ? null : floatval($session->opening_amount) + floatval($session->total_cash),
-            'opened_at' => \App\Support\DateHelper::fmt($session->opened_at, 'H:i'),
+            'opened_at' => DateHelper::fmt($session->opened_at, 'H:i'),
             'collections_count' => $collections->unique('payable_id')->count(),
             'collections_total' => $hidden ? null : round($collections->sum('amount')),
         ];

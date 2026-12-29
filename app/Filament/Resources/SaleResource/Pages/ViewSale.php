@@ -7,7 +7,8 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Actions;
 use Filament\Infolists\Infolist;
 use Filament\Infolists\Components;
-use App\Models\Payment;
+use App\Models\Sale;
+use App\Support\SalePayment;
 
 class ViewSale extends ViewRecord
 {
@@ -19,68 +20,13 @@ class ViewSale extends ViewRecord
             Actions\EditAction::make()
                 ->visible(fn () => $this->record->status !== 'completed'),
             
-            Actions\Action::make('add_payment')
-                ->label('Ajouter un paiement')
-                ->icon('heroicon-o-plus-circle')
-                ->color('success')
-                ->visible(fn () => $this->record->payment_status !== 'paid')
-                ->form([
-                    \Filament\Forms\Components\DatePicker::make('payment_date')
-                        ->label('Date')
-                        ->default(now())
-                        ->required(),
-                    
-                    \Filament\Forms\Components\Select::make('payment_method')
-                        ->label('Mode de paiement')
-                        ->options(Payment::METHODS)
-                        ->required()
-                        ->default('cash')
-                        ->reactive(),
-                    
-                    \Filament\Forms\Components\TextInput::make('amount')
-                        ->label('Montant')
-                        ->numeric()
-                        ->required()
-                        ->prefix('FCFA')
-                        ->default(fn () => $this->record->total - $this->record->amount_paid),
-
-                    \Filament\Forms\Components\TextInput::make('reference')
-                        ->label('Référence / N° Chèque')
-                        ->placeholder('Ex: CHQ-123456'),
-                    
-                    \Filament\Forms\Components\Textarea::make('notes')
-                        ->label('Notes'),
-                ])
-                ->action(function (array $data) {
-                    $totalDue = (float) $this->record->total + (float) ($this->record->aib_amount ?? 0);
-                    $newTotal = (float) $this->record->amount_paid + (float) $data['amount'];
-                    if ($newTotal > $totalDue) {
-                        \Filament\Notifications\Notification::make()
-                            ->title('Montant trop élevé')
-                            ->body('Le paiement dépasse le montant restant dû.')
-                            ->danger()
-                            ->send();
-                        return;
-                    }
-
-                    $this->record->payments()->create([
-                        'company_id' => $this->record->company_id,
-                        'amount' => $data['amount'],
-                        'payment_method' => $data['payment_method'],
-                        'payment_date' => $data['payment_date'],
-                        'reference' => $data['reference'] ?? null,
-                        'account_number' => Payment::ACCOUNTS[$data['payment_method']] ?? '512000',
-                        'notes' => $data['notes'] ?? null,
-                        'created_by' => auth()->id(),
-                    ]);
-
-                    $this->record->updatePaymentStatus();
-
-                    \Filament\Notifications\Notification::make()
-                        ->title('Paiement enregistré')
-                        ->success()
-                        ->send();
-                }),
+            SalePayment::configure(
+                Actions\Action::make('add_payment')
+                    ->label('Ajouter un paiement')
+                    ->icon('heroicon-o-plus-circle'),
+                fn (ViewSale $livewire) => $livewire->getRecord(),
+                deposit: true,
+            ),
         ];
     }
 
@@ -124,8 +70,8 @@ class ViewSale extends ViewRecord
                     ->schema([
                         Components\Grid::make(4)
                             ->schema([
-                                Components\TextEntry::make('total')
-                                    ->label('Total TTC')
+                                Components\TextEntry::make('total_with_aib')
+                                    ->label(fn (Sale $record) => $record->aib_amount > 0 ? 'Net à payer (AIB compris)' : 'Total TTC')
                                     ->money('XOF')
                                     ->weight('bold')
                                     ->size(Components\TextEntry\TextEntrySize::Large),
@@ -136,22 +82,21 @@ class ViewSale extends ViewRecord
                                     ->weight('bold'),
                                 Components\TextEntry::make('remaining_amount')
                                     ->label('Reste à payer')
+                                    // Une facture annulée n'est plus due
+                                    ->state(fn (Sale $record) => $record->payment_status === 'cancelled' ? 0 : $record->remaining_amount)
                                     ->money('XOF')
                                     ->color(fn ($state) => $state > 0 ? 'danger' : 'success')
                                     ->weight('bold'),
                                 Components\TextEntry::make('payment_status')
                                     ->label('Statut paiement')
                                     ->badge()
-                                    ->color(fn (string $state): string => match ($state) {
+                                    ->color(fn (?string $state): string => match ($state) {
                                         'paid' => 'success',
                                         'partial' => 'warning',
+                                        'cancelled' => 'gray',
                                         default => 'danger',
                                     })
-                                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                                        'paid' => 'Payé',
-                                        'partial' => 'Partiel',
-                                        default => 'Non payé',
-                                    }),
+                                    ->formatStateUsing(fn (Sale $record): string => $record->payment_status_label),
                             ]),
                     ]),
 
@@ -167,7 +112,7 @@ class ViewSale extends ViewRecord
                                             ->date('d/m/Y'),
                                         Components\TextEntry::make('payment_method')
                                             ->label('Mode')
-                                            ->formatStateUsing(fn (string $state): string => Payment::METHODS[$state] ?? $state)
+                                            ->formatStateUsing(fn (string $state): string => Sale::paymentMethodLabel($state))
                                             ->badge()
                                             ->color(fn (string $state): string => match ($state) {
                                                 'cash' => 'success',

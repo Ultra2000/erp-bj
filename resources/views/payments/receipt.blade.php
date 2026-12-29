@@ -351,8 +351,14 @@
 </head>
 <body>
 @php
-    $currency = $company->currency ?? 'FCFA';
-    $remaining = max(0, floatval($sale->total) - floatval($sale->amount_paid));
+    $currency = \App\Support\Num::currency($company->currency);
+    // Reçu réimprimé plus tard : il montre toujours la situation juste après CE paiement
+    $netDue = (float) $sale->total + (float) ($sale->aib_amount ?? 0);
+    $paidSoFar = (float) $sale->payments()->where('id', '<=', $payment->id)->sum('amount');
+    $remaining = max(0, $netDue - $paidSoFar);
+    $cancelled = $sale->payment_status === 'cancelled' || $sale->hasCreditNote();
+    // L'heure n'est connue que si le paiement a été saisi le jour même
+    $sameDay = \App\Support\DateHelper::fmt($payment->created_at, 'Y-m-d') === $payment->payment_date->format('Y-m-d');
 
     if (!function_exists('amountToWordsFrReceiptPdf')) { function amountToWordsFrReceiptPdf($number, $currency = 'FCFA') {
         $fmt = new \NumberFormatter('fr_FR', \NumberFormatter::SPELLOUT);
@@ -406,10 +412,10 @@
                 <div class="info-card">
                     <div class="info-card-title">Détails du paiement</div>
                     <div class="info-card-text">
-                        Mode : {{ \App\Models\Payment::METHODS[$payment->payment_method] ?? ucfirst($payment->payment_method) }}<br>
+                        Mode : {{ \App\Models\Sale::paymentMethodLabel($payment->payment_method) }}<br>
                         @if($payment->reference)Référence : {{ $payment->reference }}<br>@endif
-                        Reçu par : {{ $payment->creator?->name ?? 'N/A' }}<br>
-                        Heure : @dt($payment->payment_date, 'H:i')
+                        Reçu par : {{ $payment->creator?->name ?? 'N/A' }}
+                        @if($sameDay)<br>Heure : @dt($payment->created_at, 'H:i')@endif
                     </div>
                 </div>
             </td>
@@ -484,6 +490,24 @@
                             </tr>
                         </table>
                     </div>
+                    @if($sale->aib_amount > 0)
+                    <div class="totals-row">
+                        <table class="totals-row-table">
+                            <tr>
+                                <td class="totals-label">{{ $sale->aib_label ?: 'AIB' }}</td>
+                                <td class="totals-value">{{ number_format($sale->aib_amount, 0, ',', ' ') }} {{ $currency }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="totals-row">
+                        <table class="totals-row-table">
+                            <tr>
+                                <td class="totals-label">Net à payer</td>
+                                <td class="totals-value">{{ number_format($netDue, 0, ',', ' ') }} {{ $currency }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    @endif
                     <div class="totals-row grand-total">
                         <table class="totals-row-table">
                             <tr>
@@ -495,12 +519,16 @@
                     <div class="totals-row paid-row">
                         <table class="totals-row-table">
                             <tr>
-                                <td class="totals-label" style="color:#2e7d32;">Total payé à ce jour</td>
-                                <td class="totals-value" style="color:#2e7d32;">{{ number_format($sale->amount_paid, 0, ',', ' ') }} {{ $currency }}</td>
+                                <td class="totals-label" style="color:#2e7d32;">Total payé après ce paiement</td>
+                                <td class="totals-value" style="color:#2e7d32;">{{ number_format($paidSoFar, 0, ',', ' ') }} {{ $currency }}</td>
                             </tr>
                         </table>
                     </div>
-                    @if($remaining > 0)
+                    @if($cancelled)
+                    <div class="totals-row" style="text-align:center;color:#64748b;font-weight:bold;">
+                        FACTURE ANNULÉE PAR UN AVOIR
+                    </div>
+                    @elseif($remaining > 0)
                     <div class="totals-row remaining-row">
                         <table class="totals-row-table">
                             <tr>

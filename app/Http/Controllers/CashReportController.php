@@ -48,7 +48,7 @@ class CashReportController extends Controller
 
         // Récupérer les ventes détaillées
         $sales = Sale::withoutGlobalScopes()
-            ->with(['items.product', 'customer'])
+            ->with(['items.product', 'customer', 'payments'])
             ->countedIn($session)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -140,6 +140,7 @@ class CashReportController extends Controller
                     'total' => floatval($sale->total),
                     'credited' => $creditedIds->contains($sale->id),
                     'payment_method' => $sale->payment_method,
+                    'payment_label' => $sale->payment_label,
                     'items_count' => $sale->items->sum('quantity'),
                     'created_at' => $sale->created_at->toISOString(),
                 ];
@@ -153,6 +154,7 @@ class CashReportController extends Controller
                     'customer_name' => $sale?->customer?->name ?? 'Client comptoir',
                     'amount' => floatval($payment->amount),
                     'payment_method' => $payment->payment_method,
+                    'payment_label' => Sale::paymentMethodLabel($payment->payment_method),
                     'created_at' => $payment->created_at->toISOString(),
                 ];
             })->values(),
@@ -196,7 +198,7 @@ class CashReportController extends Controller
 
         // Récupérer les ventes
         $sales = Sale::withoutGlobalScopes()
-            ->with(['items.product'])
+            ->with(['items.product', 'payments'])
             ->countedIn($session)
             ->orderBy('created_at')
             ->get();
@@ -256,7 +258,7 @@ class CashReportController extends Controller
 
         // Récupérer les ventes avec détails
         $sales = Sale::withoutGlobalScopes()
-            ->with(['items.product'])
+            ->with(['items.product', 'payments'])
             ->countedIn($session)
             ->orderBy('created_at')
             ->get();
@@ -315,7 +317,7 @@ class CashReportController extends Controller
                 fputcsv($file, [
                     $sale->invoice_number . ($creditedIds->contains($sale->id) ? ' (annulée par avoir)' : ''),
                     \App\Support\DateHelper::fmt($sale->created_at, 'H:i'),
-                    ucfirst($sale->payment_method),
+                    $sale->payment_label,
                     $sale->items->sum('quantity'),
                     number_format($sale->total, 2, ',', ' ') . ' FCFA',
                 ], ';');
@@ -351,7 +353,7 @@ class CashReportController extends Controller
                         $sale?->invoice_number ?? '-',
                         $sale?->customer?->name ?? 'Client comptoir',
                         \App\Support\DateHelper::fmt($payment->created_at, 'H:i'),
-                        ucfirst($payment->payment_method),
+                        Sale::paymentMethodLabel($payment->payment_method),
                         number_format($payment->amount, 2, ',', ' ') . ' FCFA',
                     ], ';');
                 }

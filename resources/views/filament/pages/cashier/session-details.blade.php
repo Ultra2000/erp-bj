@@ -130,7 +130,7 @@
                     <span class="text-xs">({{ $sale?->customer?->name ?? 'Client comptoir' }})</span>
                 </span>
                 <span class="font-medium">{{ number_format($payment->amount, 0, ',', ' ') }} FCFA
-                    <span class="text-xs text-gray-400">{{ ucfirst($payment->payment_method) }}</span>
+                    <span class="text-xs text-gray-400">{{ \App\Models\Sale::paymentMethodLabel($payment->payment_method) }}</span>
                 </span>
             </div>
         @endforeach

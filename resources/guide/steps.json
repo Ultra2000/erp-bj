@@ -130,7 +130,7 @@
    "width": 1174,
    "height": 706,
    "title": "Trouver la facture",
-   "text": "Cherchez par numéro ou par nom de client (1), puis cliquez sur la facture (2)."
+   "text": "Cherchez par numéro de facture, par nom ou par téléphone du client (1), puis cliquez sur la facture (2)."
   },
   {
    "image": "caisse_encaisser-03.webp",
@@ -1587,19 +1587,26 @@
   {
    "image": "vente_paiement-02.webp",
    "width": 1057,
-   "height": 751,
+   "height": 906,
    "title": "Vérifier le montant",
-   "text": "Choisissez le mode de paiement (1). Le reste à payer est déjà rempli (2) : réduisez-le pour un acompte. Pour un Mobile Money ou un virement, notez la référence (3)."
+   "text": "Le reste à payer est déjà rempli (1) : réduisez-le pour un acompte. Choisissez le mode de paiement (2). Pour un Mobile Money ou un virement, notez la référence (3)."
   },
   {
    "image": "vente_paiement-03.webp",
    "width": 1057,
-   "height": 751,
-   "title": "Confirmer",
-   "text": "Cliquez sur « Soumettre »."
+   "height": 906,
+   "title": "Choisir la caisse",
+   "text": "Pour des espèces, indiquez la caisse qui reçoit l’argent : la somme s’ajoute au montant attendu à la fermeture. Si l’argent n’entre dans aucune caisse, laissez « Aucune caisse »."
   },
   {
    "image": "vente_paiement-04.webp",
+   "width": 1057,
+   "height": 906,
+   "title": "Confirmer",
+   "text": "Cliquez sur « Enregistrer le paiement »."
+  },
+  {
+   "image": "vente_paiement-05.webp",
    "width": 1175,
    "height": 333,
    "title": "La facture est payée",

@@ -3,8 +3,10 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Pages\Cashier\CashRegisterPage;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Sale;
+use App\Support\DateHelper;
 use Filament\Actions\Action as HeaderAction;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -96,12 +98,29 @@ class CreancesClients extends Page implements HasTable
      * Condition SQL (portable MySQL/SQLite) identifiant une vente qui constitue une dette :
      * vente finalisée, hors avoir, dont le net à payer (TTC + AIB − déjà payé) reste positif.
      */
-    protected static function debtConditionSql(): string
+    protected static function debtConditionSql(int $companyId): string
     {
         return "sales.status = 'completed'"
+            . static::warehouseConditionSql($companyId)
             . " AND (sales.type IS NULL OR sales.type <> 'credit_note')"
             . " AND (sales.payment_status IS NULL OR sales.payment_status <> 'cancelled')"
             . " AND ((sales.total + COALESCE(sales.aib_amount, 0)) - COALESCE(sales.amount_paid, 0)) > 0.5";
+    }
+
+    /**
+     * Un employé ne voit que les dettes de ses entrepôts, comme dans « Ventes ».
+     * Les exports passent hors du panneau : l'entreprise est toujours précisée.
+     */
+    protected static function warehouseConditionSql(int $companyId): string
+    {
+        $user = auth()->user();
+        if (! $user || $user->isAdminOf(Company::find($companyId))) {
+            return '';
+        }
+
+        $ids = $user->warehouses()->where('warehouses.company_id', $companyId)->pluck('warehouses.id');
+
+        return $ids->isEmpty() ? ' AND 1 = 0' : ' AND sales.warehouse_id IN (' . $ids->map(fn ($id) => (int) $id)->implode(',') . ')';
     }
 
     /**
@@ -110,7 +129,7 @@ class CreancesClients extends Page implements HasTable
      */
     protected static function debtorsBuilderFor(int $companyId): Builder
     {
-        $cond = static::debtConditionSql();
+        $cond = static::debtConditionSql($companyId);
 
         return Customer::withoutGlobalScopes()
             ->where('customers.company_id', $companyId)
@@ -132,7 +151,7 @@ class CreancesClients extends Page implements HasTable
      */
     protected static function invoicesBuilderFor(int $companyId): Builder
     {
-        $cond = static::debtConditionSql();
+        $cond = static::debtConditionSql($companyId);
 
         return Sale::withoutGlobalScopes()
             ->where('sales.company_id', $companyId)
@@ -156,17 +175,14 @@ class CreancesClients extends Page implements HasTable
             ->orderByDesc('debt_total')
             ->get()
             ->map(function (Customer $c) {
-                $days = $c->oldest_debt_date
-                    ? (int) Carbon::parse($c->oldest_debt_date)->startOfDay()->diffInDays(now()->startOfDay())
-                    : 0;
                 return [
                     'name' => $c->name,
                     'phone' => $c->phone,
                     'registration_number' => $c->registration_number,
                     'debt_count' => (int) $c->debt_count,
                     'debt_total' => (float) $c->debt_total,
-                    'oldest_date' => $c->oldest_debt_date ? Carbon::parse($c->oldest_debt_date)->format('d/m/Y') : '-',
-                    'days' => $days,
+                    'oldest_date' => DateHelper::fmt($c->oldest_debt_date, 'd/m/Y') ?: '-',
+                    'days' => static::daysSince($c->oldest_debt_date) ?? 0,
                 ];
             })
             ->toArray();
@@ -219,9 +235,9 @@ class CreancesClients extends Page implements HasTable
                     ->label('Ancienneté')
                     ->sortable()
                     ->badge()
-                    ->color(fn ($state) => $this->ageColor($this->daysSince($state)))
+                    ->color(fn ($state) => $this->ageColor(static::daysSince($state)))
                     ->formatStateUsing(function ($state) {
-                        $days = $this->daysSince($state);
+                        $days = static::daysSince($state);
                         if ($days === null) {
                             return '—';
                         }
@@ -230,9 +246,7 @@ class CreancesClients extends Page implements HasTable
 
                 TextColumn::make('oldest_debt_date_display')
                     ->label('Depuis le')
-                    ->state(fn (Customer $record) => $record->oldest_debt_date
-                        ? Carbon::parse($record->oldest_debt_date)->format('d/m/Y')
-                        : '—'),
+                    ->state(fn (Customer $record) => DateHelper::fmt($record->oldest_debt_date, 'd/m/Y') ?: '—'),
             ])
             ->filters([
                 SelectFilter::make('anciennete')
@@ -249,7 +263,7 @@ class CreancesClients extends Page implements HasTable
                             return $query;
                         }
                         $cutoff = now()->subDays((int) $data['value'])->toDateTimeString();
-                        $cond = static::debtConditionSql();
+                        $cond = static::debtConditionSql((int) Filament::getTenant()?->id);
                         return $query->whereRaw(
                             "EXISTS (SELECT 1 FROM sales WHERE sales.customer_id = customers.id AND {$cond} AND sales.created_at <= ?)",
                             [$cutoff]
@@ -310,7 +324,7 @@ class CreancesClients extends Page implements HasTable
 
                 TextColumn::make('created_at')
                     ->label('Date')
-                    ->date('d/m/Y')
+                    ->formatStateUsing(fn ($state) => DateHelper::fmt($state, 'd/m/Y'))
                     ->sortable(),
 
                 TextColumn::make('net_total')
@@ -339,12 +353,13 @@ class CreancesClients extends Page implements HasTable
                     ->color(fn ($state) => $state === 'partial' ? 'warning' : 'danger')
                     ->formatStateUsing(fn ($state) => $state === 'partial' ? 'Partiel' : 'Non payé'),
 
-                TextColumn::make('created_at')
+                // Un nom à part : deux colonnes « created_at » ne s'affichent pas ensemble
+                TextColumn::make('age')
                     ->label('Ancienneté')
                     ->badge()
-                    ->color(fn (Sale $record) => $this->ageColor((int) $record->created_at->startOfDay()->diffInDays(now()->startOfDay())))
+                    ->color(fn (Sale $record) => $this->ageColor(static::daysSince($record->created_at)))
                     ->state(function (Sale $record) {
-                        $days = (int) $record->created_at->startOfDay()->diffInDays(now()->startOfDay());
+                        $days = static::daysSince($record->created_at);
                         return $days . ' jour' . ($days > 1 ? 's' : '');
                     }),
             ])
@@ -370,7 +385,8 @@ class CreancesClients extends Page implements HasTable
                     ->options([
                         'unpaid' => 'Non payé',
                         'partial' => 'Paiement partiel',
-                    ]),
+                    ])
+                    ->query(fn (Builder $query, array $data) => $query->withPaymentStatus($data['value'] ?? null)),
             ])
             ->actions([
                 Action::make('encaisser')
@@ -402,7 +418,7 @@ class CreancesClients extends Page implements HasTable
      */
     public static function unpaidSalesForCustomer(int $customerId)
     {
-        $cond = static::debtConditionSql();
+        $cond = static::debtConditionSql((int) Customer::withoutGlobalScopes()->whereKey($customerId)->value('company_id'));
 
         return Sale::withoutGlobalScopes()
             ->where('customer_id', $customerId)
@@ -414,8 +430,8 @@ class CreancesClients extends Page implements HasTable
                 $remaining = max(0, $net - (float) $sale->amount_paid);
                 return [
                     'invoice_number' => $sale->invoice_number,
-                    'date' => \App\Support\DateHelper::fmt($sale->created_at, 'd/m/Y'),
-                    'days' => (int) $sale->created_at->startOfDay()->diffInDays(now()->startOfDay()),
+                    'date' => DateHelper::fmt($sale->created_at, 'd/m/Y'),
+                    'days' => static::daysSince($sale->created_at),
                     'total' => $net,
                     'paid' => (float) $sale->amount_paid,
                     'remaining' => $remaining,
@@ -432,7 +448,7 @@ class CreancesClients extends Page implements HasTable
         $rows = static::baseDebtorQuery()->get();
 
         $oldest = $rows
-            ->map(fn ($r) => $this->daysSince($r->oldest_debt_date))
+            ->map(fn ($r) => static::daysSince($r->oldest_debt_date))
             ->filter(fn ($d) => $d !== null)
             ->max();
 
@@ -444,12 +460,14 @@ class CreancesClients extends Page implements HasTable
         ];
     }
 
-    protected function daysSince($date): ?int
+    /** Jours écoulés, à l'heure du Bénin : la base est en UTC. */
+    protected static function daysSince($date): ?int
     {
         if (empty($date)) {
             return null;
         }
-        return (int) Carbon::parse($date)->startOfDay()->diffInDays(now()->startOfDay());
+
+        return (int) Carbon::parse($date)->timezone(DateHelper::timezone())->startOfDay()->diffInDays(DateHelper::now()->startOfDay());
     }
 
     protected function ageColor(?int $days): string

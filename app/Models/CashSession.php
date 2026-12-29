@@ -149,9 +149,20 @@ class CashSession extends Model
             ->pluck('payable_id')
             ->flip();
 
+        // Dette réglée plus tard sans passer par une caisse : ce n'est pas l'argent de celle-ci
+        $paidLater = Payment::withoutGlobalScopes()
+            ->where('payable_type', Sale::class)
+            ->whereIn('payable_id', $sales->keys())
+            ->whereNull('cash_session_id')
+            ->get()
+            ->filter(fn (Payment $p) => $p->created_at > $sales[$p->payable_id]->created_at->copy()->addMinute())
+            ->groupBy('payable_id')
+            ->map(fn ($rows) => (float) $rows->sum('amount'));
+
         foreach ($sales as $sale) {
             if (! $tracked->has($sale->id)) {
-                $add(SaleRefund::split($sale->payment_method, (float) ($sale->amount_paid ?? $sale->total), $sale->payment_details));
+                $paid = (float) ($sale->amount_paid ?? $sale->total) - $paidLater->get($sale->id, 0.0);
+                $add(SaleRefund::split($sale->payment_method, max(0.0, $paid), $sale->payment_details));
             }
         }
 

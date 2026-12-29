@@ -280,7 +280,7 @@
                                            x-model="invoiceSearch"
                                            @input.debounce.400ms="searchInvoices()"
                                            class="w-full pl-12 pr-4 py-3 bg-gray-50 dark:bg-gray-700 border-0 rounded-xl focus:ring-2 focus:ring-emerald-500 text-lg text-gray-900 dark:text-white placeholder-gray-400"
-                                           placeholder="N° facture ou nom du client...">
+                                           placeholder="N° facture, nom ou téléphone du client...">
                                 </div>
                             </div>
 
@@ -1379,7 +1379,7 @@
                                                                   'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400': sale.payment_method === 'mobile',
                                                                   'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400': sale.payment_method === 'mixed'
                                                               }"
-                                                              x-text="sale.payment_method === 'cash' ? '💵 Espèces' : sale.payment_method === 'card' ? '💳 Carte' : sale.payment_method === 'mobile' ? '📱 Mobile' : '🔀 Mixte'">
+                                                              x-text="sale.payment_label">
                                                         </span>
                                                     </td>
                                                     <td class="py-2 text-right font-semibold" :class="sale.credited && 'line-through opacity-50'" x-text="formatPrice(sale.total)"></td>
@@ -1428,7 +1428,7 @@
                                                                       'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400': col.payment_method === 'card',
                                                                       'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400': col.payment_method === 'mobile'
                                                                   }"
-                                                                  x-text="col.payment_method === 'cash' ? 'Espèces' : col.payment_method === 'card' ? 'Carte' : col.payment_method === 'mobile' ? 'Mobile' : 'Autre'">
+                                                                  x-text="col.payment_label">
                                                             </span>
                                                         </td>
                                                         <td class="py-2 text-right font-semibold" x-text="formatPrice(col.amount)"></td>
