@@ -643,6 +643,14 @@ class PosService
         return $sale ? $this->invoiceResult($sale, CashSession::withoutGlobalScopes()->find($payment->cash_session_id), $payment) : null;
     }
 
+    /** Nom affiché dans la fenêtre de fin ; rien pour un client de passage. */
+    protected function customerName(Sale $sale): ?string
+    {
+        $customer = $sale->customer;
+
+        return $customer && ! in_array($customer->email, Customer::WALK_IN_EMAILS, true) ? $customer->name : null;
+    }
+
     protected function saleResult(Sale $sale, CashSession $session, ?array $emcefResult = null): array
     {
         $emcefResult ??= $sale->emcef_nim ? ['success' => true] : null;
@@ -651,6 +659,7 @@ class PosService
             'success' => true,
             'sale_id' => $sale->id,
             'invoice_number' => $sale->invoice_number,
+            'customer_name' => $this->customerName($sale),
             'total' => $sale->total,
             'amount_paid' => (float) $sale->amount_paid,
             'payment_status' => $sale->payment_status,
@@ -672,6 +681,7 @@ class PosService
             'sale_id' => $sale->id,
             'collected' => (float) $payment->amount,
             'invoice_number' => $sale->invoice_number,
+            'customer_name' => $this->customerName($sale),
             'total' => (float) $sale->total,
             'amount_paid' => (float) $sale->amount_paid,
             'payment_status' => $sale->payment_status,

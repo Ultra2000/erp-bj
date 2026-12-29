@@ -387,3 +387,31 @@ it('encaisse au bon jour après minuit', function () {
 
     expect($sale->payments()->first()->payment_date->toDateString())->toBe('2026-12-11');
 });
+
+it('dit dans la fenêtre de la caisse si c\'est une vente, un crédit ou un paiement reçu', function () {
+    $pos = app(PosService::class);
+    $sell = fn (array $extra) => $pos->recordSale(...array_merge([
+        'companyId' => $this->company->id, 'session' => $this->session, 'paymentMethod' => 'cash', 'warehouse' => $this->warehouse,
+        'items' => [['product_id' => $this->rice->id, 'quantity' => 1]],
+    ], $extra));
+
+    // Vente payée au comptoir : ni nom de client technique, ni reste
+    expect($sell([]))->toMatchArray(['customer_name' => null, 'amount_paid' => 4000.0, 'remaining' => 0.0]);
+
+    // Vente entièrement à crédit : la fenêtre a de quoi montrer la dette
+    $credit = $sell(['customerId' => $this->mariam->id, 'amountPaid' => 0.0]);
+    expect($credit)->toMatchArray(['customer_name' => 'Mariam', 'payment_status' => 'unpaid', 'amount_paid' => 0.0, 'remaining' => 4000.0]);
+
+    // Acompte puis solde : la somme reçue, le total payé et le reste
+    $sale = Sale::withoutGlobalScopes()->find($credit['sale_id']);
+    expect(($this->collect)($sale, 1500))->toMatchArray(['customer_name' => 'Mariam', 'collected' => 1500.0, 'amount_paid' => 1500.0, 'remaining' => 2500.0])
+        ->and(($this->collect)($sale->fresh(), 2500))->toMatchArray(['collected' => 2500.0, 'amount_paid' => 4000.0, 'payment_status' => 'paid', 'remaining' => 0.0]);
+
+    // Les textes de la fenêtre changent selon l'opération
+    $html = Livewire::test(App\Filament\Pages\Cashier\CashRegisterPage::class)->html();
+    expect($html)->toContain('x-text="successTitle"')
+        ->toContain("if (this.lastIsPayment) return 'Paiement enregistré';")
+        ->toContain("this.lastIsCredit ? 'Vente à crédit enregistrée' : 'Vente enregistrée'")
+        ->toContain('Montant reçu')->toContain('0 F encaissé — reste à payer')->toContain('La facture est soldée')
+        ->not->toContain('Vente Enregistrée!');
+});

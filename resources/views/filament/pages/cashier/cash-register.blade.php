@@ -1106,8 +1106,8 @@
                     </svg>
                 </div>
                 
-                <h3 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">Vente Enregistrée!</h3>
-                <p class="text-gray-500 dark:text-gray-400 mb-4">Transaction effectuée avec succès</p>
+                <h3 class="text-2xl font-bold text-gray-900 dark:text-white mb-2" x-text="successTitle"></h3>
+                <p class="text-gray-500 dark:text-gray-400 mb-4" x-text="lastCustomerName ? 'Client : ' + lastCustomerName : 'Transaction effectuée avec succès'"></p>
                 
                 {{-- Badge e-MCeF si certifié --}}
                 <template x-if="lastEmcefResult && lastEmcefResult.success">
@@ -1136,20 +1136,33 @@
                 </template>
                 
                 <div class="bg-gray-50 dark:bg-gray-700 rounded-xl p-4 mb-4">
-                    <p class="text-sm text-gray-500 dark:text-gray-400">Total de la vente</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400" x-text="lastIsPayment ? 'Montant reçu' : 'Total de la vente'"></p>
                     <p class="text-3xl font-bold text-green-600" x-text="formatPrice(lastSaleAmount)"></p>
                     <p class="text-xs text-gray-400 mt-1" x-text="lastInvoiceNumber ? 'Facture: ' + lastInvoiceNumber : ''"></p>
                 </div>
 
+                {{-- Vente entièrement à crédit : rien n'est encaissé --}}
+                <template x-if="lastIsCredit">
+                    <div class="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 rounded-xl p-3 mb-4 flex items-center justify-between">
+                        <span class="text-sm text-rose-700 dark:text-rose-400 font-semibold">0 F encaissé — reste à payer</span>
+                        <span class="font-black text-base text-rose-600" x-text="formatPrice(lastRemaining)"></span>
+                    </div>
+                </template>
+
+                {{-- Dette entièrement réglée --}}
+                <template x-if="lastIsPayment && lastRemaining <= 0">
+                    <div class="bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-xl p-3 mb-4 text-emerald-700 dark:text-emerald-400 font-semibold text-sm">La facture est soldée</div>
+                </template>
+
                 {{-- Info paiement partiel --}}
-                <template x-if="lastPaymentStatus === 'partial'">
+                <template x-if="lastRemaining > 0 && !lastIsCredit">
                     <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 rounded-xl p-3 mb-4">
                         <div class="flex items-center justify-center gap-2 text-amber-600 dark:text-amber-400 mb-2">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                             <span class="font-semibold text-sm">Paiement partiel</span>
                         </div>
                         <div class="flex justify-between text-sm">
-                            <span class="text-amber-600 dark:text-amber-400">Payé :</span>
+                            <span class="text-amber-600 dark:text-amber-400" x-text="lastIsPayment ? 'Payé en tout :' : 'Payé :'"></span>
                             <span class="font-bold text-green-600" x-text="formatPrice(lastAmountPaid)"></span>
                         </div>
                         <div class="flex justify-between text-sm mt-1">
@@ -1612,9 +1625,10 @@
                 lastSaleDbId: null,
                 lastInvoiceNumber: null,
                 lastEmcefResult: null,
-                lastPaymentStatus: null,
                 lastAmountPaid: 0,
                 lastRemaining: 0,
+                lastIsPayment: false, // encaissement d'une facture, et non une vente
+                lastCustomerName: null,
 
                 // Données du rapport
                 reportData: null,
@@ -2351,14 +2365,24 @@
                     this.processing = false;
                 },
 
+                // Fenêtre de fin : ce qui vient de se passer, et ce que le client doit encore
+                get lastIsCredit() {
+                    return !this.lastIsPayment && this.lastRemaining > 0 && this.lastAmountPaid <= 0;
+                },
+                get successTitle() {
+                    if (this.lastIsPayment) return 'Paiement enregistré';
+                    return this.lastIsCredit ? 'Vente à crédit enregistrée' : 'Vente enregistrée';
+                },
+
                 // La vente est enregistrée : ticket, puis caisse prête pour le client suivant
                 finishSale(soldItems, data) {
                     this.playSuccess();
+                    this.lastIsPayment = false;
+                    this.lastCustomerName = data.customer_name || null;
                     this.lastSaleAmount = data.total;
                     this.lastSaleDbId = data.sale_id || null;
                     this.lastInvoiceNumber = data.invoice_number || null;
                     this.lastEmcefResult = data.emcef || null;
-                    this.lastPaymentStatus = data.payment_status || 'paid';
                     this.lastAmountPaid = data.amount_paid ?? data.total;
                     this.lastRemaining = data.remaining || 0;
                     this.showSuccessModal = true;
@@ -2433,9 +2457,10 @@
 
                 finishInvoice(data) {
                     this.playSuccess();
+                    this.lastIsPayment = true;
+                    this.lastCustomerName = data.customer_name || null;
                     this.lastSaleAmount = data.collected;
                     this.lastInvoiceNumber = data.invoice_number;
-                    this.lastPaymentStatus = data.payment_status;
                     this.lastAmountPaid = data.amount_paid;
                     this.lastRemaining = data.remaining;
                     this.lastSaleDbId = data.sale_id;
