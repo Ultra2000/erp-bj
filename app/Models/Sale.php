@@ -286,6 +286,11 @@ class Sale extends Model
         static::saving(function ($sale) {
             if ($sale->isDirty('status') && $sale->status === 'completed') {
                 $sale->processStockDeduction();
+
+                // Vente en attente terminée aujourd'hui : prix d'achat d'aujourd'hui
+                if ($sale->getOriginal('status') === 'pending') {
+                    $sale->items()->get()->each(fn (SaleItem $item) => SaleItem::whereKey($item->id)->update(['unit_cost' => $item->currentUnitCost()]));
+                }
             }
 
             // Garder delivered_at cohérent avec delivery_status

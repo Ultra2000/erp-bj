@@ -157,7 +157,8 @@ it("affiche une synthèse d'activité juste, qui ne se dit plus bilan", function
     $text = preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($view->render()), ENT_QUOTES));
 
     expect($data['summary']['revenue'])->toBe(10000.0)
-        ->and($data['summary']['net_result'])->toBe(7000.0)
+        ->and($data['summary']['cost'])->toBe(6000.0) // une vente gardée sur deux
+        ->and($data['summary']['net_result'])->toBe(1000.0)
         ->and(array_values($data['months'])[0]['sales_total'])->toBe(11800.0)
         ->and(array_values($data['months'])[0]['expenses_total'])->toBe(3000.0)
         ->and($text)->toContain("SYNTHÈSE D'ACTIVITÉ")->toContain('Mobile Money')->toContain('Avoirs déduits (1)')

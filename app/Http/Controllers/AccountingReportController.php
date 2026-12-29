@@ -50,7 +50,10 @@ class AccountingReportController extends Controller
         $otherExpenses = $report->expensesTotal();
 
         $revenue = $sales['total_ht'];
-        $grossProfit = $revenue - $purchases['total_ht'];
+        // Même calcul que le rapport de rentabilité : ventes − coût des articles vendus
+        $products = collect($report->profitByProduct());
+        $cost = round($products->sum('cost'));
+        $grossProfit = $revenue - $cost;
 
         return [
             'company' => $company,
@@ -65,11 +68,13 @@ class AccountingReportController extends Controller
             'stockValue' => StockValuation::totals($company->id),
             'summary' => [
                 'revenue' => $revenue,
-                'expenses' => $purchases['total_ht'],
+                'cost' => $cost,
+                'missing_cost' => $products->contains('no_cost', true),
                 'gross_profit' => $grossProfit,
                 'margin_percent' => $revenue > 0 ? round(($grossProfit / $revenue) * 100, 2) : 0,
                 'other_expenses' => $otherExpenses,
                 'net_result' => $grossProfit - $otherExpenses,
+                'sales_minus_purchases' => $revenue - $purchases['total_ht'],
                 'tva_collected' => $sales['total_tva'],
                 'tva_deductible' => $purchases['total_tva'],
                 'tva_to_pay' => $sales['total_tva'] - $purchases['total_tva'],
@@ -269,17 +274,19 @@ class AccountingReportController extends Controller
         $products = $all->filter(fn ($p) => abs($p['qty']) > 0.0001 || abs($p['revenue']) >= 1)->values();
         $lossProducts = $products->filter(fn ($p) => $p['profit'] < 0)->sortBy('profit')->values();
 
-        $revenue = (float) $all->sum('revenue');
-        $cost = (float) $all->sum('cost');
+        // Le CA est celui des factures, comme dans la synthèse et le journal des ventes
+        $sales = $report->salesTotals();
+        $salesCount = $sales['count'];
+        $revenue = $sales['total_ht'];
+        $cost = round($all->sum('cost'));
         $profit = $revenue - $cost;
-        $salesCount = $report->salesTotals()['count'];
 
         $totals = [
             'sales_count' => $salesCount,
             'qty' => (float) $all->sum('qty'),
             'revenue' => round($revenue),                       // CA HT net de remise
             'gross' => round($all->sum('gross')),               // CA HT avant remise
-            'discount' => round($all->sum('gross') - $revenue), // remises accordées (HT)
+            'discount' => round($all->sum('gross') - $all->sum('revenue')), // remises accordées (HT)
             'cost' => round($cost),
             'profit' => round($profit),
             'taux_marge' => self::rate($profit, $cost),         // bénéfice / coût d'achat

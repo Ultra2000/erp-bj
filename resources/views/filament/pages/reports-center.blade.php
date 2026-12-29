@@ -94,7 +94,7 @@
                         <x-heroicon-o-calculator class="w-6 h-6" />
                         <h3 style="font-size: 1.125rem; font-weight: bold; color: white;">Synthèse d'activité</h3>
                     </div>
-                    <p style="color: #ddd6fe; font-size: 0.875rem; margin-top: 0.25rem;">Ventes, achats, dépenses et TVA</p>
+                    <p style="color: #ddd6fe; font-size: 0.875rem; margin-top: 0.25rem;">Ventes, bénéfice, achats, dépenses et TVA</p>
                 </div>
                 <div style="padding: 1.5rem;" class="space-y-4">
                     <div class="grid grid-cols-2 gap-4">
@@ -109,7 +109,7 @@
                     </div>
                     <div style="background: #f5f3ff; border-radius: 0.75rem; padding: 1rem;" class="dark:!bg-violet-900/20">
                         <p style="font-size: 0.875rem; color: #6d28d9;" class="dark:!text-violet-300">
-                            <strong>Inclut :</strong> CA net des avoirs, achats, dépenses, TVA, évolution mensuelle, top clients/fournisseurs
+                            <strong>Inclut :</strong> CA net des avoirs, bénéfice brut, bénéfice après dépenses, achats, TVA, évolution mensuelle, top clients/fournisseurs
                         </p>
                     </div>
                     <button wire:click="downloadFinancialReport" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem; background: #8b5cf6; color: white !important; font-weight: 600; border-radius: 0.75rem; border: none; cursor: pointer;" onmouseover="this.style.background='#7c3aed'" onmouseout="this.style.background='#8b5cf6'">

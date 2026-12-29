@@ -36,6 +36,7 @@ class SaleItem extends Model
         // Montants en FCFA : entiers (pas de sous-unité)
         'unit_price' => 'integer',
         'unit_price_ht' => 'integer',
+        'unit_cost' => 'integer',
         'tax_specific_amount' => 'integer',
         'tax_specific_total' => 'integer',
         'vat_amount' => 'integer',
@@ -46,6 +47,9 @@ class SaleItem extends Model
         'vat_rate' => 'decimal:2',
         'is_wholesale' => 'boolean',
     ];
+
+    /** Prix d'achat : jamais envoyé à la caisse ni à un client. */
+    protected $hidden = ['unit_cost'];
 
     /** Total TTC à garder tel quel (hors taxe spécifique) : prix saisi TTC, ou copie d'une ligne. */
     public ?float $ttcTotal = null;
@@ -60,6 +64,11 @@ class SaleItem extends Model
         static::saving(function ($item) {
             // Calculer les montants TVA
             $item->calculateVat();
+
+            // Prix d'achat du moment : il ne bouge plus ensuite, sauf si l'article est remplacé
+            if ($item->exists ? $item->isDirty('product_id') : $item->unit_cost === null) {
+                $item->unit_cost = $item->currentUnitCost();
+            }
         });
 
         static::saved(function ($item) {
@@ -198,6 +207,25 @@ class SaleItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * Prix d'achat HT à garder sur la ligne : celui de la facture pour un avoir,
+     * sinon celui de la fiche produit. Null si le prix d'achat n'est pas renseigné.
+     */
+    public function currentUnitCost(): ?int
+    {
+        $sale = Sale::withoutGlobalScopes()->find($this->sale_id);
+        if ($sale?->isCreditNote() && $sale->parent_id) {
+            $origin = static::where('sale_id', $sale->parent_id)->where('product_id', $this->product_id)->first();
+            if ($origin) {
+                return $origin->unit_cost;
+            }
+        }
+
+        $cost = (int) (Product::withoutGlobalScopes()->find($this->product_id)?->purchase_price_ht ?? 0);
+
+        return $cost > 0 ? $cost : null;
     }
 
     /**

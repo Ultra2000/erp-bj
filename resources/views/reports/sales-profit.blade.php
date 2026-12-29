@@ -27,5 +27,5 @@
     @if($missingCost)
     <div class="note"><strong>Attention :</strong> certains produits n'ont pas de prix d'achat (coût = 0). Le bénéfice est <strong>surestimé</strong> pour ces lignes, marquées d'un « * ». Renseignez leur prix d'achat pour un résultat exact.</div>
     @endif
-    <div class="hint">Coût estimé au prix d'achat HT actuel des produits.</div>
+    <div class="hint">Coût = prix d'achat HT gardé au moment de chaque vente (estimé pour les ventes d'avant la mise à jour de décembre 2026).</div>
 @endsection

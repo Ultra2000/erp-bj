@@ -225,7 +225,8 @@ class ActivityReportService
 
     /**
      * Ventes et coût par produit, avoirs et remises globales déduits.
-     * Le coût est estimé au prix d'achat HT actuel du produit.
+     * Le coût est le prix d'achat HT gardé sur la ligne au moment de la vente ; s'il
+     * manque (produit sans prix d'achat ce jour-là), celui de la fiche actuelle.
      *
      * @return array<int, array{name:string, qty:float, gross:float, revenue:float, cost:float, profit:float, no_cost:bool}>
      */
@@ -237,6 +238,9 @@ class ActivityReportService
             ->join('sale_items', 'sale_items.sale_id', '=', 'sales.id')
             ->selectRaw('sale_items.product_id,
                 SUM(' . Sale::signedSql('sale_items.quantity') . ') as qty,
+                SUM(' . Sale::signedSql('sale_items.quantity * sale_items.unit_cost') . ') as cost,
+                SUM(' . Sale::signedSql('CASE WHEN sale_items.unit_cost IS NULL THEN sale_items.quantity ELSE 0 END') . ') as qty_without_cost,
+                MAX(CASE WHEN sale_items.unit_cost IS NULL THEN 1 ELSE 0 END) as without_cost,
                 SUM(' . Sale::signedSql($gross) . ') as gross,
                 SUM(' . Sale::signedSql($gross . ' * ' . $this->discountSql('sales')) . ') as revenue')
             ->groupBy('sale_items.product_id')
@@ -246,16 +250,17 @@ class ActivityReportService
 
         return $rows->map(function ($row) use ($products) {
             $product = $products->get($row->product_id);
-            $unitCost = (float) ($product?->purchase_price_ht ?? 0);
+            $currentCost = (float) ($product?->purchase_price_ht ?? 0);
+            $cost = (float) $row->cost + $currentCost * (float) $row->qty_without_cost;
 
             return [
                 'name' => $product?->name ?? 'Produit supprimé',
                 'qty' => (float) $row->qty,
                 'gross' => (float) $row->gross,
                 'revenue' => (float) $row->revenue,
-                'cost' => $unitCost * (float) $row->qty,
-                'profit' => (float) $row->revenue - $unitCost * (float) $row->qty,
-                'no_cost' => $unitCost <= 0,
+                'cost' => $cost,
+                'profit' => (float) $row->revenue - $cost,
+                'no_cost' => $row->without_cost && $currentCost <= 0,
             ];
         })->sortByDesc('profit')->values()->all();
     }
