@@ -29,6 +29,10 @@ class CashSessionsHistory extends Page implements HasTable
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         $tenant = Filament::getTenant();
         if (!$tenant?->isModuleEnabled('pos')) {
             return false;

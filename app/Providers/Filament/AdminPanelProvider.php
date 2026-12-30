@@ -36,7 +36,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login(\App\Filament\Pages\Auth\Login::class)
             // L'accueil ouvre à chacun son écran (voir RedirectCashierToPOS) : le logo aussi
-            ->homeUrl(fn () => ($company = \Filament\Facades\Filament::getTenant() ?? auth()->user()?->companies()->first())
+            ->homeUrl(fn () => ($company = \Filament\Facades\Filament::getTenant() ?? auth()->user()?->companies()->where('companies.is_active', true)->first())
                 ? route('filament.admin.home', ['tenant' => $company->slug])
                 : null)
             ->registration(Register::class)

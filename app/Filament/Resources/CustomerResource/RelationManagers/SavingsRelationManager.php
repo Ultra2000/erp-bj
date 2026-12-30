@@ -21,6 +21,13 @@ class SavingsRelationManager extends RelationManager
 
     protected static ?string $icon = 'heroicon-o-banknotes';
 
+    /** Onglet fermé avec le module Tontine. */
+    public static function canViewForRecord(\Illuminate\Database\Eloquent\Model $ownerRecord, string $pageClass): bool
+    {
+        return \App\Support\Modules::opens(\App\Filament\Resources\SaverResource::class)
+            && parent::canViewForRecord($ownerRecord, $pageClass);
+    }
+
     public function isReadOnly(): bool
     {
         return true;

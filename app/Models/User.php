@@ -169,7 +169,15 @@ class User extends Authenticatable implements FilamentUser, HasTenants
 
     public function getTenants(Panel $panel): Collection
     {
-        return $this->companies;
+        return $this->companies->where('is_active', '!==', false)->values();
+    }
+
+    /** Toutes ses entreprises sont suspendues par le super admin : plus rien à ouvrir. */
+    public function isSuspended(): bool
+    {
+        return ! $this->is_super_admin
+            && $this->companies->isNotEmpty()
+            && $this->companies->every(fn (Company $company) => $company->is_active === false);
     }
 
     public function canAccessTenant(Model $tenant): bool
@@ -177,7 +185,8 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         if ($this->is_super_admin) {
             return true;
         }
-        return $this->companies->contains($tenant);
+        // Entreprise suspendue : relue dans la liste, $tenant peut dater d'avant la suspension
+        return $this->companies->contains(fn (Company $company) => $company->is($tenant) && $company->is_active !== false);
     }
 
     /**
@@ -192,7 +201,7 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         }
 
         return $this->is_super_admin
-            || $this->companies()->where('companies.id', (int) $companyId)->exists();
+            || $this->companies()->where('companies.id', (int) $companyId)->where('companies.is_active', true)->exists();
     }
 
     /**
@@ -271,8 +280,8 @@ class User extends Authenticatable implements FilamentUser, HasTenants
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        // Bloquer l'accès si le compte est désactivé
-        if (!$this->is_active) {
+        // Bloquer l'accès si le compte est désactivé, ou son entreprise suspendue
+        if (!$this->is_active || $this->isSuspended()) {
             return false;
         }
 

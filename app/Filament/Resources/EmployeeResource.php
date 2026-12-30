@@ -35,6 +35,10 @@ class EmployeeResource extends Resource
     
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         $tenant = Filament::getTenant();
         if ($tenant && !$tenant->isModuleEnabled('hr')) return false;
 

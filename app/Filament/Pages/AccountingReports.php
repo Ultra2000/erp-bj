@@ -41,6 +41,10 @@ class AccountingReports extends Page implements HasForms
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         if (static::isCashierUser() || ! \App\Support\Reports::canView()) {
             return false;
         }

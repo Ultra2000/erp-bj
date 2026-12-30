@@ -32,6 +32,10 @@ class TontineOverview extends Page
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         // Vue d'ensemble globale : réservée au bureau (pas aux tontiniers de terrain).
         return Tontine::canManage();
     }

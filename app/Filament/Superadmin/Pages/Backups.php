@@ -49,8 +49,9 @@ class Backups extends Page
                         } else {
                             Notification::make()
                                 ->title('Échec de la sauvegarde')
-                                ->body('Consultez storage/logs/laravel.log pour le détail.')
+                                ->body('Aucun fichier n’a été créé, les anciennes sauvegardes sont intactes. ' . trim(\Illuminate\Support\Str::after(Artisan::output(), 'La sauvegarde a échoué.')))
                                 ->danger()
+                                ->persistent()
                                 ->send();
                         }
                     } catch (\Throwable $e) {
@@ -97,10 +98,32 @@ class Backups extends Page
             return [
                 'name' => $name,
                 'size' => $this->humanSize(filesize($path)),
+                'valid' => static::isUsable($path),
                 'date' => \App\Support\DateHelper::fmt(Carbon::createFromTimestamp(filemtime($path)), 'd/m/Y H:i'),
                 'url' => route('superadmin.backups.download', ['file' => $name]),
             ];
         }, $files);
+    }
+
+    /** Un fichier compressé vide pèse 20 octets : l'export avait échoué. */
+    public static function isUsable(string $path): bool
+    {
+        return filesize($path) > 100;
+    }
+
+    /** Ce qu'il faut savoir avant tout : la dernière bonne sauvegarde est-elle récente ? */
+    public static function alert(): ?string
+    {
+        $times = array_map('filemtime', array_filter(glob(storage_path('app/backups/backup-*.sql.gz')) ?: [], [static::class, 'isUsable']));
+        if ($times === []) {
+            return 'Il n’existe aucune sauvegarde utilisable. Cliquez sur « Sauvegarder maintenant ».';
+        }
+
+        $last = Carbon::createFromTimestamp(max($times));
+
+        return $last->lt(now()->subHours(36))
+            ? 'La dernière bonne sauvegarde date du ' . \App\Support\DateHelper::fmt($last, 'd/m/Y H:i') . '. La sauvegarde automatique de chaque nuit ne passe plus.'
+            : null;
     }
 
     public function getGoogleDriveStatus(): array

@@ -39,6 +39,10 @@ class QuoteResource extends Resource
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         $user = auth()->user();
         return $user && ($user->isAdmin() || $user->hasPermission('quotes.view'));
     }

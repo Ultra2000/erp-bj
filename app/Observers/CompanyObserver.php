@@ -174,6 +174,17 @@ class CompanyObserver
      */
     public function deleted(Company $company): void
     {
-        // Les rôles et autres relations sont supprimés en cascade (foreign keys)
+        // La plupart des tables partent en cascade (clés étrangères). Les autres (épargne,
+        // dépenses, zones...) garderaient des lignes sans entreprise : on les vide ici.
+        \DB::table('tontinier_zone')
+            ->whereIn('zone_id', \DB::table('zones')->where('company_id', $company->id)->select('id'))
+            ->delete();
+
+        foreach (\Schema::getTables() as $table) {
+            // Le journal d'audit est gardé exprès, sans entreprise
+            if ($table['name'] !== 'audit_logs' && \Schema::hasColumn($table['name'], 'company_id')) {
+                \DB::table($table['name'])->where('company_id', $company->id)->delete();
+            }
+        }
     }
 }

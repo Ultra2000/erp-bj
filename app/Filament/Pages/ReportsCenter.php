@@ -39,6 +39,10 @@ class ReportsCenter extends Page implements HasForms
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         // Les cartes affichées dépendent ensuite du droit (voir la vue)
         if (static::isCashierUser() || ! Reports::canViewStock()) {
             return false;

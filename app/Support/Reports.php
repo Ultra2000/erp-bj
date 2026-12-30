@@ -48,6 +48,12 @@ class Reports
     /** Famille de rapports, telle que nommée dans routes/web.php. */
     public static function allows(string $family, User $user, Company $company): bool
     {
+        // Module coupé par le super admin : ses rapports se ferment avec ses écrans
+        $module = ['tontine' => 'tontine', 'depenses' => 'expenses'][$family] ?? null;
+        if ($module && ! $company->isModuleEnabled($module)) {
+            return false;
+        }
+
         return match ($family) {
             'finance' => static::canView($user, $company),
             'stock' => static::canViewStock($user, $company),

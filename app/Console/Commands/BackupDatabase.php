@@ -24,7 +24,7 @@ class BackupDatabase extends Command
         $connectionName = config('database.default');
         $db = config("database.connections.{$connectionName}");
 
-        if (($db['driver'] ?? null) !== 'mysql') {
+        if (! in_array($db['driver'] ?? null, ['mysql', 'mariadb'], true)) {
             $this->error("La sauvegarde ne supporte que MySQL (connexion actuelle: {$connectionName}).");
             return self::FAILURE;
         }
@@ -44,36 +44,31 @@ class BackupDatabase extends Command
         $timestamp = Carbon::now()->format('Y-m-d_His');
         $file = rtrim($dir, '/\\') . DIRECTORY_SEPARATOR . "backup-{$database}-{$timestamp}.sql.gz";
 
-        // Options mysqldump :
-        //  --single-transaction : dump cohérent (InnoDB) sans verrouiller les tables
-        //  --quick              : streaming ligne par ligne (peu de mémoire)
-        //  --no-tablespaces     : évite l'erreur PROCESS privilege sur hébergement mutualisé (cPanel)
-        //  --routines/--events  : inclut procédures stockées et événements
-        $command = sprintf(
-            'mysqldump --host=%s --port=%s --user=%s --single-transaction --quick --no-tablespaces --routines --events %s | gzip > %s',
-            escapeshellarg($host),
-            escapeshellarg($port),
-            escapeshellarg($user),
-            escapeshellarg($database),
-            escapeshellarg($file)
-        );
-
         $this->info("Sauvegarde de « {$database} » en cours...");
 
-        // Le mot de passe est transmis via MYSQL_PWD pour ne pas apparaître dans la liste des processus.
-        $process = Process::fromShellCommandline($command, base_path(), ['MYSQL_PWD' => $password], null, 3600);
+        // Écrit à côté puis renommé : une sauvegarde interrompue n'apparaît jamais dans la liste
+        $partial = $file . '.part';
+        $error = $this->dump([
+            config('database.dump_binary', 'mysqldump'),
+            '--host=' . $host,
+            '--port=' . $port,
+            '--user=' . $user,
+            '--single-transaction', // copie cohérente (InnoDB) sans verrouiller les tables
+            '--quick',              // ligne par ligne, peu de mémoire
+            '--no-tablespaces',     // évite l'erreur PROCESS sur hébergement mutualisé (cPanel)
+            '--routines',
+            '--events',
+            $database,
+        ], $password, $partial);
 
-        try {
-            $process->run();
-        } catch (\Throwable $e) {
-            $this->error('Échec du lancement de mysqldump: ' . $e->getMessage());
-            return self::FAILURE;
-        }
-
-        if (! $process->isSuccessful() || ! file_exists($file) || filesize($file) === 0) {
-            @unlink($file);
+        if ($error !== null || ! rename($partial, $file)) {
+            @unlink($partial);
+            $error ??= "Impossible d'écrire {$file}.";
             $this->error('La sauvegarde a échoué.');
-            $this->line(trim($process->getErrorOutput()) ?: 'Aucune sortie d\'erreur (mysqldump introuvable ?).');
+            $this->line($error);
+            Log::error('Sauvegarde de la base échouée : ' . $error);
+
+            // Les anciennes sauvegardes ne sont pas nettoyées : ce sont les seules bonnes
             return self::FAILURE;
         }
 
@@ -102,6 +97,51 @@ class BackupDatabase extends Command
         $this->pruneOldBackups($dir, (int) $this->option('keep'));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Lance mysqldump et compresse sa sortie. Renvoie l'erreur, ou null si tout s'est bien passé.
+     *
+     * Sans passer par « mysqldump | gzip » : le code de retour y est celui de gzip, et un
+     * export raté laissait un fichier vide annoncé comme une sauvegarde réussie.
+     */
+    protected function dump(array $command, string $password, string $path): ?string
+    {
+        $gz = @gzopen($path, 'wb6');
+        if (! $gz) {
+            return "Impossible d'écrire dans {$path}.";
+        }
+
+        $bytes = 0;
+        $errors = '';
+        $writeFailed = false;
+
+        // Le mot de passe passe par MYSQL_PWD pour ne pas apparaître dans la liste des processus
+        $process = new Process($command, base_path(), ['MYSQL_PWD' => $password], null, 3600);
+        $process->disableOutput();
+
+        try {
+            $process->run(function (string $type, string $chunk) use ($gz, &$bytes, &$errors, &$writeFailed) {
+                if ($type === Process::ERR) {
+                    $errors = substr($errors . $chunk, -2000);
+                } elseif ((int) gzwrite($gz, $chunk) !== strlen($chunk)) {
+                    $writeFailed = true;
+                } else {
+                    $bytes += strlen($chunk);
+                }
+            });
+        } catch (\Throwable $e) {
+            return 'Échec du lancement de mysqldump : ' . $e->getMessage();
+        } finally {
+            $closed = gzclose($gz);
+        }
+
+        return match (true) {
+            ! $process->isSuccessful() => trim(mb_convert_encoding($errors, 'UTF-8', 'UTF-8')) ?: "mysqldump s'est arrêté (code {$process->getExitCode()}).",
+            $writeFailed, ! $closed => 'Écriture interrompue : le disque est peut-être plein.',
+            $bytes === 0 => "mysqldump n'a rien exporté.",
+            default => null,
+        };
     }
 
     /**

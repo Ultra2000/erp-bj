@@ -32,6 +32,10 @@ class InvitationResource extends Resource
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         $tenant = Filament::getTenant();
         if (!$tenant?->isModuleEnabled('invitations')) return false;
 

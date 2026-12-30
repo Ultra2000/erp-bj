@@ -39,6 +39,10 @@ class WarehouseComparison extends Page implements HasTable
      */
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         $user = auth()->user();
         return $user && ($user->hasRole('super_admin') || $user->hasRole('admin'));
     }

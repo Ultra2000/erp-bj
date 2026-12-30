@@ -51,6 +51,11 @@ class EmployeeClockIn extends Page
     public bool $processing = false;
     public ?string $actionType = null; // clock_in, clock_out
 
+    public static function canAccess(): bool
+    {
+        return \App\Support\Modules::opens(static::class);
+    }
+
     public function mount(): void
     {
         $user = auth()->user();

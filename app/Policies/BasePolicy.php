@@ -25,7 +25,7 @@ abstract class BasePolicy
             'employees', 'leaves', 'attendance', 'schedule', 'hr' => 'hr',
             'accounting', 'accounting_rules', 'accounting_categories' => 'accounting',
             'banking', 'bank_accounts', 'bank_transactions' => 'banking',
-            'pos' => 'pos',
+            'deliveries' => 'delivery_notes',
             default => $this->module,
         };
     }

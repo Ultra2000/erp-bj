@@ -3,7 +3,7 @@
 namespace App\Filament\Superadmin\Resources;
 
 use App\Filament\Superadmin\Resources\CompanyResource\Pages;
-use App\Filament\Superadmin\Resources\CompanyResource\RelationManagers;
+use App\Filament\Superadmin\Pages\FeaturesManagement;
 use App\Models\Company;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -11,13 +11,25 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 
 class CompanyResource extends Resource
 {
     protected static ?string $model = Company::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static ?string $navigationIcon = 'heroicon-o-building-office-2';
+
+    protected static ?string $navigationLabel = 'Entreprises';
+
+    protected static ?string $modelLabel = 'entreprise';
+
+    protected static ?string $pluralModelLabel = 'entreprises';
+
+    protected static ?int $navigationSort = 1;
+
+    /** Pages de l'application déjà servies sous /admin/ : aucune entreprise ne peut prendre leur adresse. */
+    private const RESERVED_SLUGS = ['login', 'logout', 'register', 'new', 'password-reset', 'email-verification', 'profile'];
 
     public static function form(Form $form): Form
     {
@@ -28,15 +40,35 @@ class CompanyResource extends Resource
                         Forms\Components\TextInput::make('name')
                             ->label('Nom de l\'entreprise')
                             ->required()
-                            ->maxLength(255),
+                            ->maxLength(255)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(function (string $operation, ?string $state, Forms\Get $get, Forms\Set $set) {
+                                if ($operation === 'create' && blank($get('slug'))) {
+                                    $set('slug', Str::slug((string) $state));
+                                }
+                            }),
                         Forms\Components\TextInput::make('slug')
+                            ->label('Adresse')
+                            ->prefix('/admin/')
                             ->required()
                             ->maxLength(255)
-                            ->helperText('URL d\'accès : /admin/{slug}'),
+                            ->alphaDash()
+                            ->unique(ignoreRecord: true)
+                            ->notIn(self::RESERVED_SLUGS)
+                            ->validationMessages([
+                                'unique' => 'Cette adresse est déjà prise par une autre entreprise.',
+                                'not_in' => 'Cette adresse est réservée à l’application.',
+                                'alpha_dash' => 'Seulement des lettres, des chiffres et des tirets, sans espace.',
+                            ])
+                            ->helperText(fn (string $operation) => $operation === 'edit'
+                                ? 'Si vous la changez, les anciens liens de cette entreprise ne marcheront plus.'
+                                : 'Remplie d’après le nom.'),
                         Forms\Components\TextInput::make('email')
+                            ->label('E-mail')
                             ->email()
                             ->maxLength(255),
                         Forms\Components\TextInput::make('phone')
+                            ->label('Téléphone')
                             ->tel()
                             ->maxLength(255),
                     ])->columns(2),
@@ -68,25 +100,19 @@ class CompanyResource extends Resource
                 Forms\Components\Section::make('Statut')
                     ->schema([
                         Forms\Components\Toggle::make('is_active')
-                            ->label('Compte Actif')
+                            ->label('Entreprise active')
                             ->default(true)
-                            ->helperText('Désactiver pour suspendre l\'accès à cette entreprise.'),
+                            ->helperText('Désactivée : ses utilisateurs sont déconnectés et ne peuvent plus se connecter. Ses données sont gardées.'),
                     ]),
 
-                Forms\Components\Section::make('Modules disponibles')
-                    ->description('Modules activés pour cette entreprise')
+                Forms\Components\Section::make('Modules')
                     ->schema([
-                        Forms\Components\Toggle::make('settings.modules.pos')
-                            ->label('Point de Vente (POS)'),
-                        Forms\Components\Toggle::make('settings.modules.stock')
-                            ->label('Gestion de Stock'),
-                        Forms\Components\Toggle::make('settings.modules.hr')
-                            ->label('Ressources Humaines'),
-                        Forms\Components\Toggle::make('settings.modules.accounting')
-                            ->label('Comptabilité'),
-                        Forms\Components\Toggle::make('settings.modules.banking')
-                            ->label('Banque'),
-                    ])->columns(3),
+                        Forms\Components\Placeholder::make('modules_info')
+                            ->hiddenLabel()
+                            ->content(fn (?Company $record) => $record
+                                ? new HtmlString('Les modules se règlent dans <a class="font-semibold text-primary-600 underline" href="' . e(FeaturesManagement::getUrl(['entreprise' => $record->id])) . '">Modules, onglet « Par entreprise »</a>.')
+                                : 'Tous les modules sont allumés à la création. Vous pourrez en couper ensuite, dans « Modules ».'),
+                    ]),
 
                 Forms\Components\Section::make('Intégration e-MCeF (DGI Bénin)')
                     ->description('Configuration de la certification électronique des factures')
@@ -130,7 +156,12 @@ class CompanyResource extends Resource
                     ->label('Entreprise')
                     ->searchable()
                     ->sortable(),
+                Tables\Columns\TextColumn::make('users_count')
+                    ->label('Utilisateurs')
+                    ->counts('users')
+                    ->alignCenter(),
                 Tables\Columns\TextColumn::make('slug')
+                    ->label('Adresse')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('registration_number')
@@ -188,8 +219,7 @@ class CompanyResource extends Resource
             ->filters([
                 Tables\Filters\Filter::make('active')
                     ->label('Actives uniquement')
-                    ->query(fn (Builder $query): Builder => $query->where('is_active', true))
-                    ->default(),
+                    ->query(fn (Builder $query): Builder => $query->where('is_active', true)),
                 Tables\Filters\SelectFilter::make('emcef_status')
                     ->label('Statut e-MCeF')
                     ->options([
@@ -216,82 +246,95 @@ class CompanyResource extends Resource
                     ->icon('heroicon-o-arrow-right-end-on-rectangle')
                     ->url(fn (Company $record) => url('/admin/' . $record->slug))
                     ->openUrlInNewTab(),
-                Tables\Actions\Action::make('toggle_emcef')
-                    ->label(fn (Company $record) => $record->emcef_enabled ? 'Désactiver e-MCeF' : 'Activer e-MCeF')
-                    ->icon(fn (Company $record) => $record->emcef_enabled ? 'heroicon-o-shield-exclamation' : 'heroicon-o-shield-check')
-                    ->color(fn (Company $record) => $record->emcef_enabled ? 'danger' : 'success')
-                    ->requiresConfirmation()
-                    ->action(function (Company $record) {
-                        $record->update(['emcef_enabled' => !$record->emcef_enabled]);
-                    }),
-                Tables\Actions\Action::make('test_emcef')
-                    ->label('Tester e-MCeF')
-                    ->icon('heroicon-o-signal')
-                    ->color('info')
-                    ->visible(fn (Company $record) => $record->emcef_enabled && !empty($record->emcef_token))
-                    ->action(function (Company $record) {
-                        $result = \App\Services\EmcefService::testConnection(
-                            $record->emcef_token,
-                            $record->emcef_sandbox ?? true
-                        );
-                        
-                        if ($result['success']) {
+                Tables\Actions\EditAction::make(),
+                Tables\Actions\ActionGroup::make([
+                    Tables\Actions\Action::make('toggle_emcef')
+                        ->label(fn (Company $record) => $record->emcef_enabled ? 'Désactiver e-MCeF' : 'Activer e-MCeF')
+                        ->icon(fn (Company $record) => $record->emcef_enabled ? 'heroicon-o-shield-exclamation' : 'heroicon-o-shield-check')
+                        ->color(fn (Company $record) => $record->emcef_enabled ? 'danger' : 'success')
+                        ->requiresConfirmation()
+                        ->action(function (Company $record) {
+                            $record->update(['emcef_enabled' => !$record->emcef_enabled]);
+                        }),
+                    Tables\Actions\Action::make('test_emcef')
+                        ->label('Tester e-MCeF')
+                        ->icon('heroicon-o-signal')
+                        ->color('info')
+                        ->visible(fn (Company $record) => $record->emcef_enabled && !empty($record->emcef_token))
+                        ->action(function (Company $record) {
+                            $result = \App\Services\EmcefService::testConnection(
+                                $record->emcef_token,
+                                $record->emcef_sandbox ?? true
+                            );
+
+                            if ($result['success']) {
+                                \Filament\Notifications\Notification::make()
+                                    ->title('Connexion e-MCeF réussie')
+                                    ->body('NIM: ' . ($result['nim'] ?? 'N/A'))
+                                    ->success()
+                                    ->send();
+                            } else {
+                                \Filament\Notifications\Notification::make()
+                                    ->title('Erreur de connexion e-MCeF')
+                                    ->body($result['error'] ?? 'Erreur inconnue')
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
+                    Tables\Actions\Action::make('reset_data')
+                        ->label('Réinitialiser')
+                        ->icon('heroicon-o-arrow-path')
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading('Réinitialiser l\'entreprise')
+                        ->modalDescription(fn (Company $record) => new \Illuminate\Support\HtmlString(
+                            'Toutes les données de travail de <strong>' . e($record->name) . '</strong> seront <strong>supprimées définitivement</strong> : '
+                            . 'produits, ventes, achats, clients, fournisseurs, stock, factures, devis, caisse, épargne, zones de tontine, dépenses, comptabilité.<br><br>'
+                            . 'L\'entreprise, ses utilisateurs, ses rôles, ses entrepôts et ses employés sont <strong>conservés</strong>. Les autres entreprises ne sont pas affectées.<br><br>'
+                            . '<span style="color:#b91c1c;font-weight:600;">Cette action est irréversible.</span>'
+                        ))
+                        ->modalSubmitActionLabel('Oui, tout réinitialiser')
+                        ->form([static::nameConfirmation()])
+                        ->action(function (Company $record) {
+                            $record->resetBusinessData();
                             \Filament\Notifications\Notification::make()
-                                ->title('Connexion e-MCeF réussie')
-                                ->body('NIM: ' . ($result['nim'] ?? 'N/A'))
+                                ->title('Entreprise réinitialisée')
+                                ->body('Toutes les données de travail de « ' . $record->name . ' » ont été supprimées.')
                                 ->success()
                                 ->send();
-                        } else {
-                            \Filament\Notifications\Notification::make()
-                                ->title('Erreur de connexion e-MCeF')
-                                ->body($result['error'] ?? 'Erreur inconnue')
-                                ->danger()
-                                ->send();
-                        }
-                    }),
-                Tables\Actions\Action::make('reset_data')
-                    ->label('Réinitialiser')
-                    ->icon('heroicon-o-arrow-path')
-                    ->color('danger')
-                    ->requiresConfirmation()
-                    ->modalHeading('Réinitialiser l\'entreprise')
-                    ->modalDescription(fn (Company $record) => new \Illuminate\Support\HtmlString(
-                        'Toutes les données métier de <strong>' . e($record->name) . '</strong> seront <strong>supprimées définitivement</strong> : '
-                        . 'produits, ventes, achats, clients, fournisseurs, stock, factures, devis, caisse, comptabilité.<br><br>'
-                        . 'L\'entreprise, ses utilisateurs, ses rôles et ses entrepôts sont <strong>conservés</strong>. Les autres entreprises ne sont pas affectées.<br><br>'
-                        . '<span style="color:#b91c1c;font-weight:600;">Cette action est irréversible.</span>'
-                    ))
-                    ->modalSubmitActionLabel('Oui, tout réinitialiser')
-                    ->form([
-                        Forms\Components\TextInput::make('confirmation')
-                            ->label('Tapez le nom exact de l\'entreprise pour confirmer')
-                            ->required()
-                            ->rules([fn (Company $record) => 'in:' . $record->name])
-                            ->validationMessages(['in' => 'Le nom saisi ne correspond pas à l\'entreprise.']),
-                    ])
-                    ->action(function (Company $record) {
-                        $record->resetBusinessData();
-                        \Filament\Notifications\Notification::make()
-                            ->title('Entreprise réinitialisée')
-                            ->body('Toutes les données métier de « ' . $record->name . ' » ont été supprimées.')
-                            ->success()
-                            ->send();
-                    }),
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make()
-                    ->label('Supprimer')
-                    ->modalHeading('Supprimer l\'entreprise')
-                    ->modalDescription(fn (Company $record) => new \Illuminate\Support\HtmlString(
-                        'L\'entreprise <strong>' . e($record->name) . '</strong> et <strong>toutes ses données</strong> '
-                        . '(produits, ventes, achats, clients, stock, utilisateurs, rôles, entrepôts...) seront supprimées définitivement.<br><br>'
-                        . '<span style="color:#b91c1c;font-weight:600;">Cette action est irréversible.</span> Les autres entreprises ne sont pas affectées.'
-                    )),
-            ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                        }),
+                    Tables\Actions\DeleteAction::make()
+                        ->modalHeading('Supprimer l\'entreprise')
+                        ->modalDescription(fn (Company $record) => static::deletionWarning($record))
+                        ->form([static::nameConfirmation()]),
                 ]),
             ]);
+    }
+
+    /** Une suppression ne se fait pas d'un clic : il faut taper le nom. */
+    public static function nameConfirmation(): Forms\Components\TextInput
+    {
+        return Forms\Components\TextInput::make('confirmation')
+            ->label('Tapez le nom exact de l\'entreprise pour confirmer')
+            ->required()
+            ->autocomplete(false)
+            ->rules([
+                fn (Company $record) => function (string $attribute, $value, \Closure $fail) use ($record) {
+                    if (trim((string) $value) !== trim($record->name)) {
+                        $fail('Le nom saisi ne correspond pas à l\'entreprise.');
+                    }
+                },
+            ]);
+    }
+
+    public static function deletionWarning(Company $record): HtmlString
+    {
+        return new HtmlString(
+            'L\'entreprise <strong>' . e($record->name) . '</strong> et <strong>toutes ses données</strong> '
+            . '(produits, ventes, achats, clients, stock, caisse, épargne, dépenses, rôles, entrepôts...) seront supprimées définitivement.<br><br>'
+            . 'Les comptes de ses utilisateurs restent dans « Utilisateurs », mais n\'ouvrent plus rien ici. Les autres entreprises ne sont pas affectées.<br><br>'
+            . '<span style="color:#b91c1c;font-weight:600;">Cette action est irréversible.</span> Pour fermer l\'accès sans rien perdre, désactivez plutôt l\'entreprise.'
+        );
     }
 
     public static function getRelations(): array

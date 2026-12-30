@@ -53,6 +53,10 @@ class SchedulePlanning extends Page implements HasForms
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         if (static::isCashierUser()) {
             return false;
         }

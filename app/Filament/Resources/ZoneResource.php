@@ -31,6 +31,10 @@ class ZoneResource extends Resource
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         return Tontine::canAdminister();
     }
 

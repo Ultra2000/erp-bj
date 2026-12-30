@@ -2,7 +2,12 @@
     @php
         $backups = $this->getBackups();
         $gdrive = $this->getGoogleDriveStatus();
+        $alert = $this->alert();
     @endphp
+
+    @if($alert)
+        <div role="alert" class="rounded-xl p-4 text-sm font-semibold" style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c">{{ $alert }}</div>
+    @endif
 
     {{-- Statut Google Drive --}}
     <div class="rounded-xl p-4 ring-1 {{ $gdrive['ok'] ? 'bg-success-50 ring-success-600/20 dark:bg-success-500/10' : 'bg-gray-50 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10' }}">
@@ -49,7 +54,12 @@
                         <tr>
                             <td class="px-6 py-3 font-medium text-gray-900 dark:text-white">{{ $b['name'] }}</td>
                             <td class="px-6 py-3 text-gray-600 dark:text-gray-300">{{ $b['date'] }}</td>
-                            <td class="px-6 py-3 text-right text-gray-600 dark:text-gray-300">{{ $b['size'] }}</td>
+                            <td class="px-6 py-3 text-right text-gray-600 dark:text-gray-300">
+                                {{ $b['size'] }}
+                                @unless($b['valid'])
+                                    <span style="color:#b91c1c;font-weight:600">— vide, inutilisable</span>
+                                @endunless
+                            </td>
                             <td class="px-6 py-3">
                                 <div class="flex items-center justify-end gap-2">
                                     <a href="{{ $b['url'] }}"

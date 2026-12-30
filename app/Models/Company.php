@@ -79,11 +79,17 @@ class Company extends Model
         });
     }
 
+    /** Tout part ensemble, ou rien : voir CompanyObserver pour ce que la base n'efface pas seule. */
+    public function delete(): ?bool
+    {
+        return DB::transaction(fn () => parent::delete());
+    }
+
     /**
      * Réinitialise l'entreprise : supprime TOUTES ses données métier
      * (produits, ventes, achats, clients, fournisseurs, stock, factures,
-     * caisse, comptabilité...) tout en conservant l'entreprise elle-même,
-     * ses utilisateurs, ses rôles et ses entrepôts. N'affecte aucune autre
+     * caisse, épargne, dépenses, comptabilité...) tout en conservant l'entreprise
+     * elle-même, ses utilisateurs, ses rôles, ses entrepôts et ses employés. N'affecte aucune autre
      * entreprise. Suppression dans un ordre respectant les clés étrangères.
      */
     public function resetBusinessData(): void
@@ -114,6 +120,12 @@ class Company extends Model
             $wipe('quotes');
             $wipe('delivery_notes');
             $wipe('recurring_orders');
+
+            // Tontine et dépenses (sans clé étrangère : rien ne les efface en cascade)
+            $wipe('savings_transactions');
+            DB::table('tontinier_zone')->whereIn('zone_id', DB::table('zones')->where('company_id', $id)->select('id'))->delete();
+            $wipe('zones');
+            $wipe('expenses');
 
             // 5. Caisse
             $wipe('cash_sessions');
@@ -192,8 +204,7 @@ class Company extends Model
      */
     public static function isFeatureEnabledGlobally(string $feature): bool
     {
-        $globalSettings = Cache::get('global_features_settings', []);
-        return $globalSettings[$feature] ?? true;
+        return SystemSetting::read('global_features_settings')[$feature] ?? true;
     }
 
     /**

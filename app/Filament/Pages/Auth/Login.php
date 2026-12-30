@@ -23,9 +23,11 @@ class Login extends BaseLogin
     {
         // Dit seulement à qui connaît le mot de passe : un inconnu n'apprend rien sur le compte
         $user = User::where('email', $this->data['email'] ?? '')->first();
-        if ($user?->is_active === false && Hash::check($this->data['password'] ?? '', $user->password)) {
+        if ($user && ($user->is_active === false || $user->isSuspended()) && Hash::check($this->data['password'] ?? '', $user->password)) {
             throw ValidationException::withMessages([
-                'data.email' => 'Ce compte est désactivé. Adressez-vous à votre responsable.',
+                'data.email' => $user->is_active === false
+                    ? 'Ce compte est désactivé. Adressez-vous à votre responsable.'
+                    : 'L’accès de votre entreprise est suspendu. Contactez FRECORP.',
             ]);
         }
 

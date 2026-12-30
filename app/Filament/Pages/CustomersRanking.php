@@ -31,6 +31,10 @@ class CustomersRanking extends Page
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         return \App\Support\Reports::canView();
     }
 

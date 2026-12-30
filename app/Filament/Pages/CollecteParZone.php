@@ -26,6 +26,10 @@ class CollecteParZone extends Page
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         // Tableau de bord de pilotage : bureau / admin.
         return Tontine::canManage();
     }

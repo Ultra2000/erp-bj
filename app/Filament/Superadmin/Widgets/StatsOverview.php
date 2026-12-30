@@ -2,11 +2,12 @@
 
 namespace App\Filament\Superadmin\Widgets;
 
+use App\Filament\Superadmin\Pages\Backups;
 use App\Filament\Superadmin\Pages\FeaturesManagement;
 use App\Models\Company;
 use App\Models\User;
 use App\Models\Sale;
-use Illuminate\Support\Facades\Cache;
+use App\Support\Modules;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -14,14 +15,8 @@ class StatsOverview extends BaseWidget
 {
     protected function getStats(): array
     {
-        $globalFeatures = Cache::get('global_features_settings', []);
-        $totalFeatures = count(FeaturesManagement::getAvailableFeatures());
-        $enabledFeatures = collect($globalFeatures)->filter()->count();
-        
-        // Si aucune config globale n'existe, tout est activé par défaut
-        if (empty($globalFeatures)) {
-            $enabledFeatures = $totalFeatures;
-        }
+        $modules = Modules::all();
+        $enabledModules = collect($modules)->keys()->filter(fn (string $key) => Company::isFeatureEnabledGlobally($key))->count();
 
         $activeCompanies = Company::where('is_active', true)->count();
         $totalCompanies = Company::count();
@@ -31,15 +26,14 @@ class StatsOverview extends BaseWidget
         $emcefProductionCompanies = Company::where('emcef_enabled', true)
             ->where('emcef_sandbox', false)
             ->count();
-        $totalCertifiedInvoices = Sale::where('emcef_status', 'certified')->count();
+        $totalCertifiedInvoices = Sale::withoutGlobalScopes()->where('emcef_status', 'certified')->count();
 
         return [
             Stat::make('Entreprises', $activeCompanies . ' / ' . $totalCompanies)
-                ->description('Actives / Total')
+                ->description('Actives / total')
                 ->descriptionIcon('heroicon-m-building-office-2')
-                ->color('primary')
-                ->chart([7, 3, 4, 5, 6, 3, 5, $activeCompanies]),
-            
+                ->color('primary'),
+
             Stat::make('Utilisateurs', User::count())
                 ->description(User::where('is_super_admin', true)->count() . ' super admins')
                 ->descriptionIcon('heroicon-m-users')
@@ -50,21 +44,22 @@ class StatsOverview extends BaseWidget
                 ->descriptionIcon('heroicon-m-shield-check')
                 ->color($emcefEnabledCompanies > 0 ? 'success' : 'gray'),
 
-            Stat::make('Factures Certifiées', number_format($totalCertifiedInvoices))
+            Stat::make('Factures Certifiées', number_format($totalCertifiedInvoices, 0, ',', ' '))
                 ->description('Total certifiées DGI')
                 ->descriptionIcon('heroicon-m-document-check')
                 ->color('info'),
 
-            Stat::make('Fonctionnalités', $enabledFeatures . ' / ' . $totalFeatures)
-                ->description('Actives globalement')
+            Stat::make('Modules', $enabledModules . ' / ' . count($modules))
+                ->description('Allumés pour toutes les entreprises')
                 ->descriptionIcon('heroicon-m-puzzle-piece')
-                ->color($enabledFeatures === $totalFeatures ? 'success' : 'warning')
-                ->url(route('filament.superadmin.pages.features-management')),
+                ->color($enabledModules === count($modules) ? 'success' : 'warning')
+                ->url(FeaturesManagement::getUrl()),
 
-            Stat::make('Super Admins', User::where('is_super_admin', true)->count())
-                ->description('Accès système complet')
-                ->descriptionIcon('heroicon-m-shield-check')
-                ->color('danger'),
+            Stat::make('Sauvegardes', Backups::alert() ? 'À vérifier' : 'À jour')
+                ->description(Backups::alert() ?? 'La dernière bonne sauvegarde est récente')
+                ->descriptionIcon('heroicon-m-circle-stack')
+                ->color(Backups::alert() ? 'danger' : 'success')
+                ->url(Backups::getUrl()),
         ];
     }
 }

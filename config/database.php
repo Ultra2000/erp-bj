@@ -16,6 +16,9 @@ return [
     |
     */
 
+    // Programme d'export des sauvegardes ; chemin complet si le serveur ne le trouve pas
+    'dump_binary' => env('DB_DUMP_BINARY', 'mysqldump'),
+
     'default' => env('DB_CONNECTION', 'sqlite'),
 
     /*

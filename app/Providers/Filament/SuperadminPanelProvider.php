@@ -27,7 +27,9 @@ class SuperadminPanelProvider extends PanelProvider
             ->id('superadmin')
             ->path('system')
             ->login(\App\Filament\Pages\Auth\Login::class)
-            ->brandName('GestStock - Super Admin')
+            ->brandName('FRECORP · Système')
+            // Même habillage que /admin : sans lui, les pages propres à l'application perdent leur mise en forme
+            ->viteTheme('resources/css/filament/admin/theme.css')
             ->colors([
                 'primary' => Color::Red,
                 'danger' => Color::Rose,
@@ -36,18 +38,8 @@ class SuperadminPanelProvider extends PanelProvider
                 'info' => Color::Sky,
             ])
             ->navigationGroups([
-                NavigationGroup::make()
-                    ->label('Tableau de Bord')
-                    ->icon('heroicon-o-home')
-                    ->collapsed(false),
-                NavigationGroup::make()
-                    ->label('Gestion')
-                    ->icon('heroicon-o-cog-6-tooth')
-                    ->collapsed(false),
-                NavigationGroup::make()
-                    ->label('Système')
-                    ->icon('heroicon-o-server-stack')
-                    ->collapsed(false),
+                NavigationGroup::make()->label('Contenu'),
+                NavigationGroup::make()->label('Système'),
             ])
             ->discoverResources(in: app_path('Filament/Superadmin/Resources'), for: 'App\\Filament\\Superadmin\\Resources')
             ->discoverPages(in: app_path('Filament/Superadmin/Pages'), for: 'App\\Filament\\Superadmin\\Pages')
@@ -75,6 +67,6 @@ class SuperadminPanelProvider extends PanelProvider
                 \App\Http\Middleware\VerifyIsSuperAdmin::class,
             ])
             ->sidebarCollapsibleOnDesktop()
-            ->darkMode(true);
+            ->darkMode(false);
     }
 }

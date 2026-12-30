@@ -23,13 +23,17 @@ class CashRegisterPage extends Page
     protected static ?string $navigationGroup = 'Point de Vente';
     protected static ?int $navigationSort = 1;
 
+    public static function canAccess(): bool
+    {
+        return \App\Support\Modules::opens(static::class);
+    }
+
     public static function shouldRegisterNavigation(): bool
     {
-        $tenant = Filament::getTenant();
-        if (!$tenant?->isModuleEnabled('pos')) {
+        if (! static::canAccess()) {
             return false;
         }
-        
+
         $user = auth()->user();
         if (!$user) return false;
         

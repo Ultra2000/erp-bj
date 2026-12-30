@@ -33,6 +33,10 @@ class SavingsTransactionResource extends Resource
 
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         return Tontine::canView();
     }
 

@@ -40,6 +40,10 @@ class ImportProducts extends Page implements HasForms
     /** Un import crée des produits et en modifie : il demande les deux droits. */
     public static function canAccess(): bool
     {
+        if (! \App\Support\Modules::opens(static::class)) {
+            return false;
+        }
+
         return (Filament::getTenant()?->isModuleEnabled('stock') ?? true)
             && ProductResource::canCreate()
             && ProductResource::canEdit(null);
