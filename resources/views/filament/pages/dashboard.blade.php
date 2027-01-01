@@ -1,4 +1,7 @@
 <x-filament-panels::page>
+    {{-- Annonces écrites dans /system --}}
+    @livewire(\App\Filament\Widgets\AnnouncementsWidget::class)
+
     {{-- Widget Bonjour Admin (Toujours en haut) --}}
     @livewire(\App\Filament\Widgets\QuickActionsWidget::class)
 
